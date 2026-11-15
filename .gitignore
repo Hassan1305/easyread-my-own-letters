@@ -25,3 +25,6 @@ dist-ssr
 
 .env
 .env.local
+
+# Third-party sample letters for local testing only (not ours to relicense)
+test-photos/

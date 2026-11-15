@@ -40,20 +40,6 @@ const factsSchema = Schema.object({
   },
 });
 
-const linesSchema = Schema.object({
-  properties: {
-    lines: Schema.array({
-      items: Schema.object({
-        properties: {
-          text: Schema.string(),
-          category: Schema.enumString({ enum: [...CATEGORIES] }),
-          source: Schema.string(),
-        },
-      }),
-    }),
-  },
-});
-
 function jsonModel(where: Where, schema: Schema): GenerativeModel {
   return letterModel(
     where,
@@ -76,22 +62,6 @@ Find the facts in the letter below. Rules:
 - contacts: phone numbers, websites or addresses to contact, copied exactly.
 - unsure: anything you could not understand.
 Never work out new dates. Never say no action is needed unless the letter says so.
-
-LETTER:
-`;
-
-const EASY_READ_PROMPT = `Rewrite this letter in Easy Read English for an adult with a learning disability.
-Rules for every line:
-- 12 words or fewer. One idea per line.
-- Simple everyday words. Speak to the reader as "you".
-- Write numbers as digits. Copy dates and money amounts exactly as they are in the letter.
-- Do not use colons, semicolons, dashes or brackets. Use few commas.
-- Never say "you do not need to do anything" or "do not worry".
-- Put the most important thing first: what the reader must do, and by when.
-For each line also give:
-- category: one of ${CATEGORIES.join(', ')}.
-- source: the sentence from the letter this line comes from, copied exactly.
-Leave out addresses, reference numbers and legal small print unless the reader needs them.
 
 LETTER:
 `;
@@ -151,33 +121,132 @@ export async function readValues(file: File, where: Where): Promise<PhotoValues>
 
 const MIN_LINES = 3;
 
-export async function makeEasyRead(sourceText: string, where: Where, onStep: (s: string) => void): Promise<RunResult> {
+// Streaming uses plain text, one line per row, so lines can be shown as soon as they are written.
+const STREAM_PROMPT = `Rewrite this letter in Easy Read English for an adult with a learning disability.
+Rules for every line:
+- 12 words or fewer. One idea per line. One sentence per line.
+- Simple everyday words. Speak to the reader as "you".
+- Write numbers as digits. Copy dates and money amounts exactly as they are in the letter.
+- Do not use colons, semicolons, dashes or brackets. Use few commas.
+- Never say "you do not need to do anything" or "do not worry".
+- Put the most important thing first: what the reader must do, and by when.
+- Write 12 lines or fewer in total. Only what the reader needs to know or do.
+Leave out addresses, reference numbers, bands, percentages, tables of charges
+and legal small print unless the reader needs them to act.
+
+Write each line like this, one per row, and nothing else:
+category | line
+where category is one of: ${CATEGORIES.join(', ')}.
+
+Example:
+money | You need to pay £45.00.
+date | Pay by 3 March 2027.
+
+LETTER:
+`;
+
+/** Parse "category | text" into a line. Returns null for anything that is not a line. */
+export function parseStreamLine(raw: string): Omit<EasyLine, 'source'> | null {
+  const row = raw.trim().replace(/^[-*•\d.)\s]+/, '');
+  const bar = row.indexOf('|');
+  if (bar < 0) return null;
+  const cat = row.slice(0, bar).trim().toLowerCase();
+  const text = row.slice(bar + 1).trim();
+  // Skip an echo of the format header ("category | line").
+  if (!text || cat === 'category' || text.toLowerCase() === 'line') return null;
+  return { category: (CATEGORIES as readonly string[]).includes(cat) ? (cat as Category) : 'other', text };
+}
+
+/** Find the letter sentence a line most likely came from, by shared words. No AI. */
+export function bestSource(line: string, sourceText: string): string {
+  const words = (s: string) => new Set(s.toLowerCase().match(/[a-z0-9£.,/]+/g)?.filter((w) => w.length > 2) ?? []);
+  const lw = words(line);
+  let best = '';
+  let bestScore = 0;
+  for (const sentence of sourceText.split(/(?<=[.!?])\s+|\n+/)) {
+    const sw = words(sentence);
+    let shared = 0;
+    lw.forEach((w) => sw.has(w) && shared++);
+    const score = shared / Math.max(lw.size, 1);
+    if (score > bestScore) {
+      bestScore = score;
+      best = sentence.trim();
+    }
+  }
+  return bestScore >= 0.3 ? best : '';
+}
+
+async function streamLines(prompt: string, where: Where, onLine: (l: EasyLine) => void): Promise<{ lines: EasyLine[]; source: string }> {
+  const sourceText = prompt.slice(prompt.lastIndexOf('LETTER:\n') + 8);
+  const res = await letterModel(where).generateContentStream(prompt);
+  const lines: EasyLine[] = [];
+  let buffer = '';
+  const emit = (raw: string) => {
+    const l = parseStreamLine(raw);
+    if (!l) return;
+    const line = { ...l, source: bestSource(l.text, sourceText) };
+    lines.push(line);
+    onLine(line);
+  };
+  let raw = '';
+  const it = res.stream[Symbol.asyncIterator]();
+  for (;;) {
+    // Watchdog: the on-device model has been seen to hang with no output.
+    const next = await withTimeout(it.next(), STALL_MS, 'The reader stopped. Please try again.');
+    if (next.done) break;
+    const text = next.value.text();
+    raw += text;
+    buffer += text;
+    const rows = buffer.split('\n');
+    buffer = rows.pop() ?? '';
+    rows.forEach(emit);
+  }
+  emit(buffer);
+  if (import.meta.env.DEV) console.debug('[easyread] raw stream output:\n' + raw);
+  const final = await res.response;
+  return { lines, source: String(final.inferenceSource ?? where) };
+}
+
+const STALL_MS = 45_000;
+
+export function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([
+    p.finally(() => clearTimeout(timer)),
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), ms);
+    }),
+  ]);
+}
+
+export async function makeEasyRead(
+  sourceText: string,
+  where: Where,
+  onLine: (l: EasyLine) => void,
+  onFacts: (f: LetterFacts) => void,
+  onRetry: () => void,
+): Promise<RunResult> {
   const start = performance.now();
 
-  onStep('Finding what to do and writing the Easy Read version');
-  // Both steps only need the letter text, so run them together.
-  const [factsRes, linesRes] = await Promise.all([
-    jsonModel(where, factsSchema).generateContent(FACTS_PROMPT + sourceText),
-    jsonModel(where, linesSchema).generateContent(EASY_READ_PROMPT + sourceText),
-  ]);
-  const facts = parseJson<LetterFacts>(factsRes.response.text());
-  let lines = parseJson<{ lines: EasyLine[] }>(linesRes.response.text()).lines.filter((l) => l.text?.trim());
+  // The on-device model answers one request at a time, so start the streamed lines first:
+  // the reader sees words within seconds, and the action card fills in after.
+  const linesJob = streamLines(STREAM_PROMPT + sourceText, where, onLine);
+  const factsJob = jsonModel(where, factsSchema)
+    .generateContent(FACTS_PROMPT + sourceText)
+    .then((r) => {
+      const f = parseJson<LetterFacts>(r.response.text());
+      onFacts(f);
+      return f;
+    });
+  let { lines, source } = await linesJob;
 
   // The small model sometimes stops after one line. Try once more.
   if (lines.length < MIN_LINES && sourceText.length > 300) {
-    onStep('Trying again to get the whole letter');
-    const retry = await jsonModel(where, linesSchema).generateContent(
-      EASY_READ_PROMPT.replace('Rewrite this letter', 'Rewrite ALL of this letter, every part,') + sourceText,
-    );
-    const again = parseJson<{ lines: EasyLine[] }>(retry.response.text()).lines.filter((l) => l.text?.trim());
-    if (again.length > lines.length) lines = again;
+    onRetry();
+    const again = await streamLines(STREAM_PROMPT.replace('Rewrite this letter', 'Rewrite ALL of this letter, every part,') + sourceText, where, onLine);
+    lines = again.lines;
+    source = again.source;
   }
 
-  return {
-    sourceText,
-    facts,
-    lines,
-    inferenceSource: String(linesRes.response.inferenceSource ?? where),
-    ms: Math.round(performance.now() - start),
-  };
+  return { sourceText, facts: await factsJob, lines, inferenceSource: source, ms: Math.round(performance.now() - start) };
 }

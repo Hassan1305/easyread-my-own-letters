@@ -15,6 +15,20 @@ describe('findDates', () => {
   });
 });
 
+describe('real bill formats (Haringey sample)', () => {
+  const bill = 'Date of issue: 05-FEB-2025\nAmount you must pay 1051.14\nCharge £\n25% Reduction';
+  it('finds DD-MON-YYYY dates', () => {
+    expect(findDates(bill)).toEqual(['05-FEB-2025']);
+  });
+  it('does not join a £ sign to a number on the next line', () => {
+    expect(findMoney(bill)).toEqual([]);
+  });
+  it('accepts £ added to an amount printed without it, with exact digits', () => {
+    expect(checkValues(bill, 'You must pay £1051.14.')[0].ok).toBe(true);
+    expect(checkValues(bill, 'You must pay £1051.').map((c) => c.ok)).toEqual([false]);
+  });
+});
+
 describe('findMoney', () => {
   it('finds pound amounts without rounding', () => {
     expect(findMoney(letter)).toEqual(['£1,250.00', '£125.00', '£70']);

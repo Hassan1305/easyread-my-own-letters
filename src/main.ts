@@ -1,8 +1,19 @@
 import './style.css';
-import { checkValues, dateKey, disputedValues, findDates, findMissed, lintLine, moneyKey, restoreValues, type Fix, type ValueCheck } from './checks';
-import { MIN_SHARPNESS, sharpness } from './photoQuality';
+import {
+  checkValues,
+  dateKey,
+  disputedValues,
+  findDates,
+  findMissed,
+  lintLine,
+  moneyKey,
+  restoreValues,
+  type Fix,
+  type ValueCheck,
+} from './checks';
 import { firebaseConfigured, type Where } from './firebase';
-import { makeEasyRead, prepareDevice, readValues, transcribe, type Category, type EasyLine, type RunResult } from './pipeline';
+import { MIN_SHARPNESS, sharpness } from './photoQuality';
+import { makeEasyRead, prepareDevice, readValues, transcribe, withTimeout, type Category, type EasyLine, type LetterFacts, type RunResult } from './pipeline';
 import { SAMPLES } from './samples';
 
 // Placeholder pictures until the reviewed picture library exists.
@@ -18,196 +29,223 @@ const PICTURES: Record<Category, string> = {
   other: '📄',
 };
 
-const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
+const SAMPLE_ICONS: Record<string, string> = { 'council-tax': '🏛️', 'gp-appointment': '🩺', 'energy-debt': '💡' };
 
+const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 $('#app').innerHTML = `
-<header class="top">
-  <h1>EasyRead <span>My Own Letters</span></h1>
-  <span id="chip" class="chip">Not started</span>
+<header class="bar">
+  <button class="brand" id="home" aria-label="EasyRead home">
+    <span class="logo" aria-hidden="true">📬</span>
+    <span>EasyRead</span>
+  </button>
+  <div class="bar-actions">
+    <button id="privacy" class="chip device" aria-haspopup="dialog">🔒 Private</button>
+    <button id="settings" class="icon-btn" aria-label="Settings" aria-haspopup="dialog">⚙️</button>
+  </div>
 </header>
 
-${firebaseConfigured ? '' : `<p class="banner">Firebase is not set up yet. On-device may still work. Cloud will not. Copy <code>.env.example</code> to <code>.env</code>.</p>`}
+<main>
+  <!-- START -->
+  <section id="start" class="view">
+    ${firebaseConfigured ? '' : `<p class="banner">Developer note: Firebase is not set up. On-device works. Cloud will not.</p>`}
+    <h1 class="hero">Got a letter<br>that is hard to read?</h1>
+    <p class="lead">Take a photo. I will make it easy to read.<br>Your letter stays on this device.</p>
 
-<section class="card input">
-  <h2>1. Your letter</h2>
-  <div class="row">
-    <label class="btn">📷 Photo of a letter
-      <input id="photo" type="file" accept="image/jpeg,image/png" capture="environment" hidden>
+    <label class="big-btn primary" for="camera">
+      <span aria-hidden="true">📷</span> Take a photo of your letter
     </label>
-    <select id="sample" aria-label="Use a sample letter">
-      <option value="">Or use a sample letter</option>
-      ${SAMPLES.map((s) => `<option value="${s.id}">${esc(s.title)}</option>`).join('')}
-    </select>
-  </div>
-  <img id="preview" alt="Your letter" hidden>
-  <textarea id="text" rows="8" placeholder="Or paste the letter text here"></textarea>
-  <label class="consent"><input id="cloud" type="checkbox"> Use Google cloud if this computer cannot do it. This sends the letter to Google.</label>
-  <button id="go" class="btn primary">Make it Easy Read</button>
-  <p id="status" class="status" role="status" aria-live="polite"></p>
-</section>
+    <input id="camera" type="file" accept="image/jpeg,image/png" capture="environment" hidden>
 
-<section id="out" hidden>
-  <section class="card action" id="action"></section>
-  <section class="card">
-    <div class="row between">
-      <h2>2. Easy Read</h2>
-      <div class="row">
-        <button id="speak" class="btn">🔊 Read aloud</button>
-        <button id="share" class="btn">Ask someone I trust</button>
-        <button id="toggle" class="btn">Show original</button>
-      </div>
+    <label class="big-btn" for="gallery">
+      <span aria-hidden="true">🖼️</span> Choose a photo
+    </label>
+    <input id="gallery" type="file" accept="image/jpeg,image/png" hidden>
+
+    <h2 class="sub">Or try a sample letter</h2>
+    <div class="samples">
+      ${SAMPLES.map(
+        (s) => `<button class="sample" data-id="${s.id}"><span aria-hidden="true">${SAMPLE_ICONS[s.id] ?? '📄'}</span>${esc(s.title)}</button>`,
+      ).join('')}
     </div>
-    <div class="split">
-      <ol id="lines" class="lines"></ol>
-      <pre id="original" class="original" hidden></pre>
+
+    <details class="paste">
+      <summary>Type or paste the letter instead</summary>
+      <textarea id="text" rows="7" placeholder="Paste the letter text here"></textarea>
+      <button id="go-text" class="big-btn primary">Make it easy to read</button>
+    </details>
+
+    <p class="tips">Tips for a good photo: put the letter flat, in good light, and get the whole page in.</p>
+  </section>
+
+  <!-- LETTER -->
+  <section id="letter" class="view" hidden>
+    <button id="back" class="link-btn">← New letter</button>
+
+    <ol id="steps" class="steps" aria-label="Progress"></ol>
+
+    <div id="problem" class="problem" hidden></div>
+
+    <section id="action" class="action" aria-live="polite" hidden></section>
+
+    <section id="easy" hidden>
+      <h2 class="section-title">Your letter in Easy Read</h2>
+      <ol id="lines" class="lines" aria-live="polite"></ol>
+      <p id="writing" class="writing" hidden><span class="dots" aria-hidden="true"></span> Writing more</p>
+    </section>
+
+    <details id="dev" class="dev" hidden>
+      <summary>Developer checks</summary>
+      <div id="dev-body"></div>
+    </details>
+  </section>
+</main>
+
+<nav id="tools" class="tools" hidden aria-label="Letter tools">
+  <button id="speak"><span aria-hidden="true">🔊</span>Read aloud</button>
+  <button id="original-btn"><span aria-hidden="true">📄</span>Original</button>
+  <button id="share"><span aria-hidden="true">💬</span>Ask someone</button>
+</nav>
+
+<footer class="foot">This helps you understand. It is not advice.</footer>
+
+<dialog id="original-dlg" class="sheet" aria-labelledby="orig-title">
+  <div class="sheet-head"><h2 id="orig-title">The original letter</h2><button class="icon-btn" data-close aria-label="Close">✕</button></div>
+  <img id="orig-photo" alt="Your photo of the letter" hidden>
+  <pre id="orig-text"></pre>
+</dialog>
+
+<dialog id="settings-dlg" class="sheet" aria-labelledby="set-title">
+  <div class="sheet-head"><h2 id="set-title">Settings</h2><button class="icon-btn" data-close aria-label="Close">✕</button></div>
+  <fieldset><legend>Background</legend>
+    <div class="seg">
+      <label><input type="radio" name="bg" value="white" checked><span class="swatch white"></span>White</label>
+      <label><input type="radio" name="bg" value="yellow"><span class="swatch yellow"></span>Yellow</label>
     </div>
-  </section>
-  <section class="card dev">
-    <h2>Developer checks</h2>
-    <div id="dev"></div>
-  </section>
-</section>
+  </fieldset>
+  <fieldset><legend>Text size</legend>
+    <div class="seg">
+      <label><input type="radio" name="size" value="18" checked><span style="font-size:18px">A</span>Normal</label>
+      <label><input type="radio" name="size" value="22"><span style="font-size:22px">A</span>Big</label>
+      <label><input type="radio" name="size" value="26"><span style="font-size:26px">A</span>Bigger</label>
+    </div>
+  </fieldset>
+  <fieldset><legend>Reading speed</legend>
+    <div class="seg">
+      <label><input type="radio" name="rate" value="0.8"><span aria-hidden="true">🐢</span>Slow</label>
+      <label><input type="radio" name="rate" value="1" checked><span aria-hidden="true">🚶</span>Normal</label>
+    </div>
+  </fieldset>
+</dialog>
 
-<section class="card settings">
-  <h2>Settings</h2>
-  <div class="row">
-    <label>Background
-      <select id="bg"><option value="white">White</option><option value="yellow">Yellow</option></select>
-    </label>
-    <label>Text size
-      <select id="size"><option value="18">Normal</option><option value="22">Big</option><option value="26">Bigger</option></select>
-    </label>
-    <label>Reading speed
-      <select id="rate"><option value="0.8">Slow</option><option value="1" selected>Normal</option></select>
-    </label>
+<dialog id="privacy-dlg" class="sheet" aria-labelledby="priv-title">
+  <div class="sheet-head"><h2 id="priv-title">Your letter is private</h2><button class="icon-btn" data-close aria-label="Close">✕</button></div>
+  <div class="priv">
+    <div class="priv-box stay">
+      <h3><span aria-hidden="true">📱</span> Stays on this device</h3>
+      <ul>
+        <li><span aria-hidden="true">📷</span>Your photo</li>
+        <li><span aria-hidden="true">✉️</span>Your letter</li>
+        <li><span aria-hidden="true">📝</span>The Easy Read</li>
+        <li><span aria-hidden="true">🔊</span>Reading aloud</li>
+      </ul>
+    </div>
+    <div class="priv-box go">
+      <h3><span aria-hidden="true">☁️</span> Goes to Google</h3>
+      <ul>
+        <li><span aria-hidden="true">🚫</span>Nothing from your letter</li>
+        <li><span aria-hidden="true">✋</span>Only if you say yes</li>
+      </ul>
+    </div>
   </div>
-</section>
-
-<footer>This helps you understand. It is not advice.</footer>
+  <p class="small">The reading is done by Gemini Nano on this device, using Firebase AI Logic.</p>
+</dialog>
 `;
 
-let photo: File | null = null;
-let result: RunResult | null = null;
+// ---------- state ----------
 
-const status = (s: string) => ($('#status').textContent = s);
-const chip = (where: Where | 'error', label: string) => {
-  const el = $('#chip');
-  el.textContent = label;
-  el.className = `chip ${where}`;
+type StepId = 'photo' | 'read' | 'write' | 'check';
+const STEP_LABELS: Record<StepId, string> = {
+  photo: 'Check the photo',
+  read: 'Read the letter',
+  write: 'Make it easy to read',
+  check: 'Check dates and money',
 };
 
-$<HTMLSelectElement>('#sample').addEventListener('change', (e) => {
-  const s = SAMPLES.find((x) => x.id === (e.target as HTMLSelectElement).value);
-  if (!s) return;
-  photo = null;
-  $('#preview').hidden = true;
-  $<HTMLTextAreaElement>('#text').value = s.text;
-});
+let photo: File | null = null;
+let sourceText = '';
+let result: RunResult | null = null;
+let lines: EasyLine[] = [];
+let facts: LetterFacts | null = null;
+let disputed: string[] = [];
+const fixes: Fix[] = [];
+let running = false;
 
-$<HTMLInputElement>('#photo').addEventListener('change', (e) => {
-  const file = (e.target as HTMLInputElement).files?.[0];
-  if (!file) return;
-  photo = file;
-  const img = $<HTMLImageElement>('#preview');
-  img.src = URL.createObjectURL(file);
-  img.hidden = false;
-  $<HTMLTextAreaElement>('#text').value = '';
-});
+// ---------- small helpers ----------
 
-// Dev only: load a synthetic letter as a fake photo. Usage in the console:
-//   await __testPhoto('council-tax', 'phone')   // styles: clean | phone | blurry
-if (import.meta.env.DEV) {
-  Object.assign(window, {
-    __testPhoto: async (sampleId: string, style: 'clean' | 'phone' | 'blurry') => {
-      const { makeLetterPhoto } = await import('./dev/fakePhoto');
-      const s = SAMPLES.find((x) => x.id === sampleId);
-      if (!s) throw new Error(`No sample ${sampleId}`);
-      photo = await makeLetterPhoto(s.text, style);
-      const img = $<HTMLImageElement>('#preview');
-      img.src = URL.createObjectURL(photo);
-      img.hidden = false;
-      $<HTMLTextAreaElement>('#text').value = '';
-      return `${photo.name} ${Math.round(photo.size / 1024)} KB`;
-    },
-    __lastResult: () => result,
-  });
+function show(view: 'start' | 'letter') {
+  $('#start').hidden = view !== 'start';
+  $('#letter').hidden = view !== 'letter';
+  $('#tools').hidden = true;
+  window.scrollTo({ top: 0 });
 }
 
-$('#go').addEventListener('click', async () => {
-  const btn = $<HTMLButtonElement>('#go');
-  const where: Where = $<HTMLInputElement>('#cloud').checked ? 'cloud' : 'device';
-  btn.disabled = true;
-  const t0 = performance.now();
-  try {
-    if (where === 'device') {
-      status('Getting the private model ready on this computer');
-      await prepareDevice((p) => status(`Downloading the private model ${Math.round(p * 100)}%`));
-    }
-    let text = $<HTMLTextAreaElement>('#text').value.trim();
-    disputed = [];
-    if (photo) {
-      const sharp = await sharpness(photo);
-      console.info(`[easyread] photo sharpness ${sharp.toFixed(0)} (min ${MIN_SHARPNESS})`);
-      if (sharp < MIN_SHARPNESS) {
-        chip('error', 'Photo not clear');
-        status('This photo is not clear enough. Put the letter flat in good light and take it again.');
-        return;
-      }
-      status('Reading your photo');
-      // Two separate reads: the full text, and only the dates and money. Then compare.
-      const [t, values] = await Promise.all([transcribe(photo, where), readValues(photo, where)]);
-      text = t;
-      disputed = disputedValues(text, values);
-      $<HTMLTextAreaElement>('#text').value = text;
-    }
-    if (!text) throw new Error('Add a photo, a sample or some letter text first.');
-    result = await makeEasyRead(text, where, status);
-    chip(where, where === 'device' ? '🔒 Private: on this computer' : '☁️ Cloud: you said yes');
-    render(result);
-    status(`Done in ${((performance.now() - t0) / 1000).toFixed(1)} seconds`);
-  } catch (err) {
-    console.error(err);
-    chip('error', 'Could not run');
-    const msg = err instanceof Error ? err.message : String(err);
-    status(
-      where === 'device'
-        ? `The private model is not working on this computer. ${msg} See the README for the Chrome set up.`
-        : `Something went wrong. ${msg}`,
-    );
-  } finally {
-    btn.disabled = false;
-  }
-});
+function setSteps(ids: StepId[], current: StepId | null, done: StepId[]) {
+  $('#steps').innerHTML = ids
+    .map((id) => {
+      const state = done.includes(id) ? 'done' : id === current ? 'now' : 'todo';
+      const icon = state === 'done' ? '✓' : state === 'now' ? '' : '';
+      return `<li class="${state}"><span class="dot" aria-hidden="true">${icon}</span>${STEP_LABELS[id]}${
+        state === 'now' ? '<span class="sr"> (working)</span>' : ''
+      }</li>`;
+    })
+    .join('');
+  $('#steps').hidden = ids.length === 0;
+}
 
-/** Values from the photo that two separate reads did not agree on. */
-let disputed: string[] = [];
+function setChip(where: Where | 'error' | 'idle') {
+  const chip = $('#privacy');
+  chip.className = `chip ${where === 'idle' ? 'device' : where}`;
+  chip.textContent = where === 'cloud' ? '☁️ Cloud: you said yes' : where === 'error' ? '⚠️ Not working' : '🔒 Private';
+}
 
 const isDisputed = (value: string) => {
   const k = dateKey(value) ?? moneyKey(value);
   return disputed.some((d) => (dateKey(d) ?? moneyKey(d)) === k);
 };
 
-function badge(checks: ValueCheck[]): string {
-  const bad = checks.some((c) => !c.ok || isDisputed(c.value));
-  return bad ? `<span class="badge bad">Check this with someone</span>` : '';
+function needsCheck(shown: string): boolean {
+  return checkValues(sourceText, shown).some((c: ValueCheck) => !c.ok || isDisputed(c.value));
 }
 
-function render(r: RunResult) {
-  const { facts, sourceText } = r;
+const CHECK_BADGE = `<span class="badge"><span aria-hidden="true">⚠️</span> Check this with someone</span>`;
 
-  // Put the letter's own wording back for values the model only re-formatted.
-  const fixes: Fix[] = [];
-  const restore = (s: string) => {
-    const out = restoreValues(sourceText, s ?? '');
-    fixes.push(...out.fixes);
-    return out.text;
-  };
-  const lines = r.lines.map((l) => ({ ...l, text: restore(l.text) }));
-  r.lines = lines;
-  for (const a of facts.actions ?? []) {
+function restore(s: string): string {
+  const out = restoreValues(sourceText, s ?? '');
+  fixes.push(...out.fixes);
+  return out.text;
+}
+
+// ---------- rendering ----------
+
+function addLine(raw: EasyLine) {
+  const line = { ...raw, text: restore(raw.text) };
+  lines.push(line);
+  const i = lines.length - 1;
+  const li = document.createElement('li');
+  li.dataset.i = String(i);
+  li.tabIndex = 0;
+  li.innerHTML = `<span class="pic" aria-hidden="true">${PICTURES[line.category] ?? PICTURES.other}</span>
+    <span class="txt">${esc(line.text)}${needsCheck(line.text) ? CHECK_BADGE : ''}</span>`;
+  $('#lines').append(li);
+  $('#easy').hidden = false;
+}
+
+function renderFacts(f: LetterFacts) {
+  facts = f;
+  for (const a of f.actions ?? []) {
     a.by = restore(a.by);
     a.amount = restore(a.amount);
     // "by" is only a deadline when it holds a real date.
@@ -216,116 +254,370 @@ function render(r: RunResult) {
       a.by = '';
     }
   }
-
-  // Action card. Only values copied exactly from the letter count as checked.
-  const actions = facts.actions?.length ? facts.actions : [];
+  const actions = f.actions ?? [];
+  const moneyLetter = ['bank', 'energy', 'council', 'benefits', 'water'].includes(f.senderType);
   $('#action').innerHTML = `
-    <h2>What to do and by when</h2>
+    <h2><span aria-hidden="true">✅</span> What to do</h2>
     ${
       actions.length
-        ? `<ul>${actions
-            .map((a) => {
-              const checks = checkValues(sourceText, `${a.by} ${a.amount}`);
-              return `<li>
-                <strong>${esc(a.what)}</strong>
-                ${a.by ? `<div>📅 By <mark>${esc(a.by)}</mark></div>` : ''}
-                ${a.amount ? `<div>💷 <mark>${esc(a.amount)}</mark></div>` : ''}
-                ${badge(checks)}
-              </li>`;
-            })
+        ? `<ul class="todo">${actions
+            .map(
+              (a) => `<li>
+                <p class="what">${esc(capitalise(a.what))}</p>
+                ${a.by ? `<p class="when"><span aria-hidden="true">📅</span> <span>By <strong>${esc(a.by)}</strong></span></p>` : ''}
+                ${a.amount ? `<p class="when"><span aria-hidden="true">💷</span> <strong>${esc(a.amount)}</strong></p>` : ''}
+                ${needsCheck(`${a.by} ${a.amount}`) ? CHECK_BADGE : ''}
+                ${a.by && !needsCheck(a.by) ? `<button class="small-btn remind" data-date="${esc(a.by)}" data-what="${esc(a.what)}"><span aria-hidden="true">⏰</span> Remind me</button>` : ''}
+              </li>`,
+            )
             .join('')}</ul>`
-        : `<p>I am not sure what to do. Ask someone you trust.</p>`
+        : `<p class="what">I am not sure what to do.<br>Ask someone you trust.</p>`
     }
-    ${facts.contacts?.length ? `<p>📞 ${facts.contacts.map(esc).join('<br>')}</p>` : ''}
     ${
-      ['bank', 'energy', 'council', 'benefits', 'water'].includes(facts.senderType)
-        ? `<p class="note">If a letter asks for money or passwords, check with someone you trust.</p>`
+      f.contacts?.length
+        ? `<div class="contacts"><h3>Who to contact</h3>${f.contacts
+            .map((c) => {
+              const tel = c.replace(/[^\d+]/g, '');
+              return /^\+?\d{9,}$/.test(tel)
+                ? `<a class="small-btn" href="tel:${tel}"><span aria-hidden="true">📞</span> ${esc(c)}</a>`
+                : `<p>${esc(c)}</p>`;
+            })
+            .join('')}</div>`
         : ''
-    }`;
+    }
+    ${moneyLetter ? `<p class="note"><span aria-hidden="true">🛡️</span> If a letter asks for money or passwords, check with someone you trust.</p>` : ''}`;
+  $('#action').hidden = false;
+}
 
-  $('#lines').innerHTML = lines
-    .map((l: EasyLine, i) => {
-      const checks = checkValues(sourceText, l.text);
-      return `<li data-i="${i}" tabindex="0">
-        <span class="pic" aria-hidden="true">${PICTURES[l.category] ?? PICTURES.other}</span>
-        <span class="txt">${esc(l.text)}</span>
-        ${badge(checks)}
-      </li>`;
-    })
-    .join('');
-  $('#original').textContent = sourceText;
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-  // Developer checks: lint, exact-match, missed values.
+function renderDev(r: RunResult) {
+  const actions = r.facts.actions ?? [];
   const allText = [...lines.map((l) => l.text), ...actions.map((a) => `${a.by} ${a.amount}`)].join('\n');
   const missed = findMissed(sourceText, allText);
   const lint = lines.flatMap((l) => lintLine(l.text).map((i) => `“${l.text}” ${i.detail}`));
   const bad = lines.flatMap((l) => checkValues(sourceText, l.text).filter((c) => !c.ok).map((c) => c.value));
-  $('#dev').innerHTML = `
+  $('#dev-body').innerHTML = `
     <p>Ran on: <b>${esc(r.inferenceSource)}</b> · ${(r.ms / 1000).toFixed(1)}s · ${lines.length} lines</p>
     <p>Values not in the letter: ${bad.length ? bad.map(esc).join(', ') : 'none ✅'}</p>
     <p>Photo reads disagree on: ${disputed.length ? disputed.map(esc).join(', ') : photo ? 'none ✅' : 'n/a (no photo)'}</p>
     <p>Re-formatted values put back: ${fixes.length ? fixes.map((f) => `${esc(f.from)} → ${esc(f.to)}`).join(', ') : 'none'}</p>
     <p>Things I might have missed: ${missed.length ? missed.map(esc).join(', ') : 'none ✅'}</p>
     <p>Style issues: ${lint.length ? `<br>${lint.map(esc).join('<br>')}` : 'none ✅'}</p>
-    ${facts.unsure?.length ? `<p>Model unsure: ${facts.unsure.map(esc).join(', ')}</p>` : ''}`;
+    ${r.facts.unsure?.length ? `<p>Model unsure: ${r.facts.unsure.map(esc).join(', ')}</p>` : ''}`;
+  $('#dev').hidden = false;
 
-  $('#out').hidden = false;
+  // Show missed values to the user too: an omission can matter as much as a mistake.
+  if (missed.length) {
+    const p = document.createElement('p');
+    p.className = 'missed';
+    p.innerHTML = `<span aria-hidden="true">🔎</span> The letter also says ${missed
+      .map((m) => `<strong>${esc(m)}</strong>`)
+      .join(', ')}. Tap <b>Original</b> to see where.`;
+    $('#easy').append(p);
+  }
 }
 
-// Tap a line to show where it came from in the original.
+function showProblem(html: string, actions: string) {
+  $('#problem').innerHTML = `${html}<div class="row">${actions}</div>`;
+  $('#problem').hidden = false;
+}
+
+// ---------- the main flow ----------
+
+function reset() {
+  sourceText = '';
+  result = null;
+  lines = [];
+  facts = null;
+  disputed = [];
+  fixes.length = 0;
+  $('#lines').innerHTML = '';
+  $('#action').hidden = true;
+  $('#easy').hidden = true;
+  $('#dev').hidden = true;
+  $('#problem').hidden = true;
+  $('#easy').querySelectorAll('.missed').forEach((n) => n.remove());
+  speechSynthesis.cancel();
+}
+
+async function run(input: { photo?: File; text?: string }, where: Where = 'device') {
+  if (running) return;
+  running = true;
+  reset();
+  photo = input.photo ?? null;
+  show('letter');
+  const steps: StepId[] = photo ? ['photo', 'read', 'write', 'check'] : ['write', 'check'];
+  const done: StepId[] = [];
+  const step = (id: StepId | null) => setSteps(steps, id, done);
+  setChip(where === 'cloud' ? 'cloud' : 'idle');
+
+  try {
+    if (where === 'device') {
+      await prepareDevice(() => {});
+    }
+
+    if (photo) {
+      step('photo');
+      const sharp = await sharpness(photo);
+      console.info(`[easyread] photo sharpness ${sharp.toFixed(0)} (min ${MIN_SHARPNESS})`);
+      if (sharp < MIN_SHARPNESS) {
+        setSteps([], null, []);
+        showProblem(
+          `<h2><span aria-hidden="true">📷</span> This photo is not clear</h2>
+           <p>I cannot read it well enough to be safe.</p>
+           <p>Put the letter flat, in good light, and take it again.</p>`,
+          `<label class="big-btn primary" for="camera"><span aria-hidden="true">📷</span> Take it again</label>`,
+        );
+        return;
+      }
+      done.push('photo');
+      step('read');
+      // Two separate reads: the full text, and only the dates and money. Then compare.
+      const [t, values] = await withTimeout(
+        Promise.all([transcribe(photo, where), readValues(photo, where)]),
+        120_000,
+        'Reading the photo took too long. Please try again.',
+      );
+      sourceText = t;
+      disputed = disputedValues(sourceText, values);
+      done.push('read');
+    } else {
+      sourceText = input.text ?? '';
+    }
+
+    step('write');
+    $('#writing').hidden = false;
+    result = await makeEasyRead(
+      sourceText,
+      where,
+      (l) => addLine(l),
+      (f) => renderFacts(f),
+      () => {
+        $('#lines').innerHTML = '';
+        lines = [];
+      },
+    );
+    $('#writing').hidden = true;
+    done.push('write');
+    step('check');
+    result.lines = lines;
+    if (!facts) renderFacts(result.facts);
+    renderDev(result);
+    done.push('check');
+    step(null);
+    setTimeout(() => setSteps([], null, []), 1200);
+    setChip(where);
+    $('#tools').hidden = false;
+  } catch (err) {
+    console.error(err);
+    $('#writing').hidden = true;
+    setSteps([], null, []);
+    setChip('error');
+    const msg = err instanceof Error ? err.message : String(err);
+    const canCloud = where === 'device' && firebaseConfigured;
+    showProblem(
+      where === 'device'
+        ? `<h2><span aria-hidden="true">😕</span> I could not read it on this device</h2>
+           <p>This device may not have the private reader.</p>
+           ${canCloud ? '<p>I can use Google cloud instead. That sends your letter to Google.</p>' : ''}
+           <details class="small"><summary>Details</summary>${esc(msg)}</details>`
+        : `<h2>Something went wrong</h2><details class="small"><summary>Details</summary>${esc(msg)}</details>`,
+      `<button class="big-btn primary" id="retry">Try again</button>
+       ${canCloud ? `<button class="big-btn" id="use-cloud"><span aria-hidden="true">☁️</span> Use Google cloud this time</button>` : ''}`,
+    );
+    $('#retry').onclick = () => run(input, where);
+    const cloudBtn = document.querySelector<HTMLButtonElement>('#use-cloud');
+    if (cloudBtn) cloudBtn.onclick = () => run(input, 'cloud');
+  } finally {
+    running = false;
+  }
+}
+
+// ---------- events ----------
+
+for (const id of ['#camera', '#gallery']) {
+  $<HTMLInputElement>(id).addEventListener('change', (e) => {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) run({ photo: file });
+  });
+}
+
+document.querySelectorAll<HTMLButtonElement>('.sample').forEach((b) =>
+  b.addEventListener('click', () => {
+    const s = SAMPLES.find((x) => x.id === b.dataset.id);
+    if (s) run({ text: s.text });
+  }),
+);
+
+$('#go-text').addEventListener('click', () => {
+  const text = $<HTMLTextAreaElement>('#text').value.trim();
+  if (text) run({ text });
+});
+
+for (const id of ['#back', '#home']) {
+  $(id).addEventListener('click', () => {
+    if (running) return;
+    speechSynthesis.cancel();
+    show('start');
+  });
+}
+
+// Tap a line: show the original with the sentence it came from.
 $('#lines').addEventListener('click', (e) => {
   const li = (e.target as HTMLElement).closest('li');
-  if (!li || !result) return;
-  const line = result.lines[Number(li.dataset.i)];
-  const orig = $('#original');
-  orig.hidden = false;
-  $('#toggle').textContent = 'Hide original';
-  const src = line.source?.trim();
-  const at = src ? result.sourceText.indexOf(src) : -1;
-  orig.innerHTML =
-    at >= 0
-      ? esc(result.sourceText.slice(0, at)) + `<mark>${esc(src)}</mark>` + esc(result.sourceText.slice(at + src.length))
-      : esc(result.sourceText);
-  orig.querySelector('mark')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  if (li) openOriginal(lines[Number(li.dataset.i)]?.source);
 });
-
-$('#toggle').addEventListener('click', () => {
-  const orig = $('#original');
-  orig.hidden = !orig.hidden;
-  $('#toggle').textContent = orig.hidden ? 'Show original' : 'Hide original';
-});
-
-// Read aloud with the browser's own on-device voice, so letter text stays private.
-$('#speak').addEventListener('click', () => {
-  if (!result) return;
-  speechSynthesis.cancel();
-  const rate = Number($<HTMLSelectElement>('#rate').value);
-  const items = [...document.querySelectorAll<HTMLLIElement>('#lines li')];
-  result.lines.forEach((l, i) => {
-    const u = new SpeechSynthesisUtterance(l.text);
-    u.rate = rate;
-    u.onstart = () => items.forEach((li, j) => li.classList.toggle('speaking', j === i));
-    u.onend = () => items[i]?.classList.remove('speaking');
-    speechSynthesis.speak(u);
-  });
-});
-
-// Share only what the user chooses: the action card text.
-$('#share').addEventListener('click', async () => {
-  if (!result) return;
-  const text = result.facts.actions.map((a) => [a.what, a.by && `By ${a.by}`, a.amount].filter(Boolean).join('. ')).join('\n');
-  const body = `Can you help me with this letter?\n${text || result.lines.map((l) => l.text).join('\n')}`;
-  if (navigator.share) await navigator.share({ text: body }).catch(() => {});
-  else {
-    await navigator.clipboard.writeText(body);
-    status('Copied. You can paste it in a message.');
+$('#lines').addEventListener('keydown', (e) => {
+  const li = (e.target as HTMLElement).closest('li');
+  if (li && (e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault();
+    openOriginal(lines[Number(li.dataset.i)]?.source);
   }
 });
 
-const applySettings = () => {
-  document.body.dataset.bg = $<HTMLSelectElement>('#bg').value;
-  document.documentElement.style.setProperty('--size', `${$<HTMLSelectElement>('#size').value}px`);
-};
-$('#bg').addEventListener('change', applySettings);
-$('#size').addEventListener('change', applySettings);
+function openOriginal(highlight?: string) {
+  const img = $<HTMLImageElement>('#orig-photo');
+  if (photo) {
+    img.src = URL.createObjectURL(photo);
+    img.hidden = false;
+  } else img.hidden = true;
+  const src = highlight?.trim() ?? '';
+  const at = src ? sourceText.indexOf(src) : -1;
+  $('#orig-text').innerHTML =
+    at >= 0 ? esc(sourceText.slice(0, at)) + `<mark>${esc(src)}</mark>` + esc(sourceText.slice(at + src.length)) : esc(sourceText);
+  $<HTMLDialogElement>('#original-dlg').showModal();
+  $('#orig-text').querySelector('mark')?.scrollIntoView({ block: 'center' });
+}
+$('#original-btn').addEventListener('click', () => openOriginal());
+
+// Read aloud with the browser's own voice, so letter text stays on the device.
+$('#speak').addEventListener('click', () => {
+  if (speechSynthesis.speaking) {
+    speechSynthesis.cancel();
+    $('#speak').innerHTML = '<span aria-hidden="true">🔊</span>Read aloud';
+    return;
+  }
+  const rate = Number(settings.rate);
+  const items = [...document.querySelectorAll<HTMLLIElement>('#lines li')];
+  const parts = [
+    ...(facts?.actions ?? []).map((a) => [a.what, a.by && `By ${a.by}`, a.amount].filter(Boolean).join('. ')),
+    ...lines.map((l) => l.text),
+  ];
+  const offset = parts.length - lines.length;
+  parts.forEach((text, i) => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = rate;
+    u.lang = 'en-GB';
+    const li = items[i - offset];
+    u.onstart = () => {
+      items.forEach((x) => x.classList.remove('speaking'));
+      li?.classList.add('speaking');
+      li?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    };
+    u.onend = () => {
+      li?.classList.remove('speaking');
+      if (i === parts.length - 1) $('#speak').innerHTML = '<span aria-hidden="true">🔊</span>Read aloud';
+    };
+    speechSynthesis.speak(u);
+  });
+  $('#speak').innerHTML = '<span aria-hidden="true">⏹️</span>Stop';
+});
+
+// Share only the action card, chosen by the user.
+$('#share').addEventListener('click', async () => {
+  const todo = (facts?.actions ?? []).map((a) => [capitalise(a.what), a.by && `By ${a.by}`, a.amount].filter(Boolean).join('. '));
+  const body = `Can you help me with a letter?\n${(todo.length ? todo : lines.slice(0, 5).map((l) => l.text)).join('\n')}`;
+  if (navigator.share) await navigator.share({ text: body }).catch(() => {});
+  else {
+    await navigator.clipboard.writeText(body);
+    $('#share').innerHTML = '<span aria-hidden="true">✅</span>Copied';
+    setTimeout(() => ($('#share').innerHTML = '<span aria-hidden="true">💬</span>Ask someone'), 2000);
+  }
+});
+
+// Remind me: a calendar file made on the device from a checked date.
+$('#action').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('.remind');
+  if (!b) return;
+  const key = dateKey(b.dataset.date ?? '');
+  if (!key) return;
+  const [y, m, d] = key.split('-').map(Number);
+  if (!y) return;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const day = `${y}${pad(m)}${pad(d)}`;
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//EasyRead//EN',
+    'BEGIN:VEVENT',
+    `UID:${crypto.randomUUID()}@easyread`,
+    `DTSTART;VALUE=DATE:${day}`,
+    `SUMMARY:${(b.dataset.what ?? 'Letter').replace(/[,;\\]/g, ' ')}`,
+    'BEGIN:VALARM',
+    'TRIGGER:-P2D',
+    'ACTION:DISPLAY',
+    'DESCRIPTION:Letter reminder',
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+  a.download = 'letter-reminder.ics';
+  a.click();
+});
+
+// Dialogs.
+$('#settings').addEventListener('click', () => $<HTMLDialogElement>('#settings-dlg').showModal());
+$('#privacy').addEventListener('click', () => $<HTMLDialogElement>('#privacy-dlg').showModal());
+document.querySelectorAll<HTMLDialogElement>('dialog').forEach((d) => {
+  d.addEventListener('click', (e) => {
+    if (e.target === d || (e.target as HTMLElement).closest('[data-close]')) d.close();
+  });
+});
+
+// Settings, remembered on this device only.
+const settings = { bg: 'white', size: '18', rate: '1' };
+try {
+  Object.assign(settings, JSON.parse(localStorage.getItem('easyread-settings') ?? '{}'));
+} catch {
+  /* storage may be blocked */
+}
+function applySettings() {
+  document.body.dataset.bg = settings.bg;
+  document.documentElement.style.setProperty('--size', `${settings.size}px`);
+  for (const [name, value] of Object.entries(settings)) {
+    const input = document.querySelector<HTMLInputElement>(`input[name="${name}"][value="${value}"]`);
+    if (input) input.checked = true;
+  }
+}
+$('#settings-dlg').addEventListener('change', (e) => {
+  const input = e.target as HTMLInputElement;
+  (settings as Record<string, string>)[input.name] = input.value;
+  try {
+    localStorage.setItem('easyread-settings', JSON.stringify(settings));
+  } catch {
+    /* ignore */
+  }
+  applySettings();
+});
 applySettings();
+
+// Dev only: run a synthetic letter as a fake photo. In the console:
+//   await __testPhoto('council-tax', 'phone')   // styles: clean | phone | blurry
+if (import.meta.env.DEV) {
+  Object.assign(window, {
+    __testPhoto: async (sampleId: string, style: 'clean' | 'phone' | 'blurry') => {
+      const { makeLetterPhoto } = await import('./dev/fakePhoto');
+      const s = SAMPLES.find((x) => x.id === sampleId);
+      if (!s) throw new Error(`No sample ${sampleId}`);
+      const file = await makeLetterPhoto(s.text, style);
+      run({ photo: file });
+      return `${file.name} ${Math.round(file.size / 1024)} KB`;
+    },
+    __lastResult: () => result,
+  });
+}

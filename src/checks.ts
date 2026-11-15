@@ -9,12 +9,14 @@ const DATE_PATTERNS: RegExp[] = [
   new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MONTHS})\\.?(?:\\s+\\d{4})?\\b`, 'gi'),
   // December 14, 2026 / December 14
   new RegExp(`\\b(?:${MONTHS})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?\\b`, 'gi'),
+  // 05-FEB-2025, 5-Feb-25
+  new RegExp(`\\b\\d{1,2}-(?:${MONTHS})-\\d{2,4}\\b`, 'gi'),
   // 14/12/2026, 14-12-26, 14.12.2026
   /\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b/g,
 ];
 
 // £1,250.00  £45  $12.50  €9  45.00 GBP
-const MONEY_PATTERN = /(?:[£$€]\s?\d[\d,]*(?:\.\d{1,2})?)|(?:\b\d[\d,]*(?:\.\d{1,2})?\s?(?:GBP|USD|EUR|pounds?|pence|p)\b)/gi;
+const MONEY_PATTERN = /(?:[£$€] ?\d[\d,]*(?:\.\d{1,2})?)|(?:\b\d[\d,]*(?:\.\d{1,2})? ?(?:GBP|USD|EUR|pounds?|pence|p)\b)/gi;
 
 export function normalize(s: string): string {
   return s.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -70,10 +72,20 @@ export interface ValueCheck {
 }
 
 /** Every date and money amount inside `shown` must also be in `source`. */
+/**
+ * Money is fine when the same digits are in the letter, with or without the currency sign:
+ * many bills print "1051.14" in a "£" column. The digits must still match exactly.
+ */
+export function moneyAppearsIn(source: string, value: string): boolean {
+  if (appearsIn(source, value)) return true;
+  const digits = value.replace(/[£$€]|\s*(GBP|USD|EUR|pounds?|pence|p)\b/gi, '').trim();
+  return /\d/.test(digits) && appearsIn(source, digits);
+}
+
 export function checkValues(source: string, shown: string): ValueCheck[] {
   return [
     ...findDates(shown).map((value) => ({ value, kind: 'date' as const, ok: appearsIn(source, value) })),
-    ...findMoney(shown).map((value) => ({ value, kind: 'money' as const, ok: appearsIn(source, value) })),
+    ...findMoney(shown).map((value) => ({ value, kind: 'money' as const, ok: moneyAppearsIn(source, value) })),
   ];
 }
 
