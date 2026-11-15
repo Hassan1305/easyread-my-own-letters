@@ -158,8 +158,25 @@ export function disputedValues(transcript: string, second: { dates: string[]; am
   const moneyKeys = new Set(second.amounts.map(moneyKey).filter(Boolean));
   return [
     ...findDates(transcript).filter((d) => !dateKeys.has(dateKey(d))),
-    ...findMoney(transcript).filter((m) => !moneyKeys.has(moneyKey(m))),
+    ...findAmounts(transcript).filter((m) => !moneyKeys.has(moneyKey(m))),
   ];
+}
+
+// Bare amounts with pence, as bills print them in a "£" column: 1051.14, 1,250.00.
+// Not part of a date (14.12.2026) or a longer number.
+const BARE_AMOUNT = /(?<![\d.,/-])\d{1,3}(?:,\d{3})*\.\d{2}(?![\d.,/-]?\d)/g;
+
+/** Money with a sign or unit, plus bare amounts with pence. Used to cross-check photo reads. */
+export function findAmounts(text: string): string[] {
+  const out = findMoney(text);
+  const keys = new Set(out.map(moneyKey));
+  for (const m of text.matchAll(BARE_AMOUNT)) {
+    if (!keys.has(moneyKey(m[0]))) {
+      keys.add(moneyKey(m[0]));
+      out.push(m[0]);
+    }
+  }
+  return out;
 }
 
 /** Dates and amounts in the letter that the Easy Read output never mentions. */

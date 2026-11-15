@@ -5,6 +5,7 @@ import {
   disputedValues,
   findDates,
   findMissed,
+  findMoney,
   lintLine,
   moneyKey,
   restoreValues,
@@ -94,6 +95,7 @@ $('#app').innerHTML = `
       <h2 class="section-title">Your letter in Easy Read</h2>
       <ol id="lines" class="lines" aria-live="polite"></ol>
       <p id="writing" class="writing" hidden><span class="dots" aria-hidden="true"></span> Writing more</p>
+      <p id="checking" class="writing" role="status" hidden><span class="dots" aria-hidden="true"></span> Checking the dates and money in your photo</p>
     </section>
 
     <details id="dev" class="dev" hidden>
@@ -237,10 +239,23 @@ function addLine(raw: EasyLine) {
   const li = document.createElement('li');
   li.dataset.i = String(i);
   li.tabIndex = 0;
-  li.innerHTML = `<span class="pic" aria-hidden="true">${PICTURES[line.category] ?? PICTURES.other}</span>
-    <span class="txt">${esc(line.text)}${needsCheck(line.text) ? CHECK_BADGE : ''}</span>`;
+  li.innerHTML = lineHtml(line);
   $('#lines').append(li);
   $('#easy').hidden = false;
+}
+
+function lineHtml(line: EasyLine): string {
+  return `<span class="pic" aria-hidden="true">${PICTURES[line.category] ?? PICTURES.other}</span>
+    <span class="txt">${esc(line.text)}${needsCheck(line.text) ? CHECK_BADGE : ''}</span>`;
+}
+
+/** Re-draw the "Check this" badges after the second photo read has finished. */
+function refreshBadges() {
+  document.querySelectorAll<HTMLLIElement>('#lines li').forEach((li) => {
+    const line = lines[Number(li.dataset.i)];
+    if (line) li.innerHTML = lineHtml(line);
+  });
+  if (facts) renderFacts(facts);
 }
 
 function renderFacts(f: LetterFacts) {
@@ -373,14 +388,9 @@ async function run(input: { photo?: File; text?: string }, where: Where = 'devic
       }
       done.push('photo');
       step('read');
-      // Two separate reads: the full text, and only the dates and money. Then compare.
-      const [t, values] = await withTimeout(
-        Promise.all([transcribe(photo, where), readValues(photo, where)]),
-        120_000,
-        'Reading the photo took too long. Please try again.',
-      );
-      sourceText = t;
-      disputed = disputedValues(sourceText, values);
+      const tRead = performance.now();
+      sourceText = await withTimeout(transcribe(photo, where), 90_000, 'Reading the photo took too long. Please try again.');
+      console.info(`[easyread] read photo ${((performance.now() - tRead) / 1000).toFixed(1)}s`);
       done.push('read');
     } else {
       sourceText = input.text ?? '';
@@ -403,6 +413,25 @@ async function run(input: { photo?: File; text?: string }, where: Where = 'devic
     step('check');
     result.lines = lines;
     if (!facts) renderFacts(result.facts);
+    $('#tools').hidden = false;
+
+    // Second, separate read of only the dates and money in the photo, done after the
+    // Easy Read is on screen so the reader is not kept waiting. Disagreements become badges.
+    if (photo) {
+      $('#checking').hidden = false;
+      const tCheck = performance.now();
+      try {
+        const values = await withTimeout(readValues(photo, where), 90_000, 'Checking the numbers took too long.');
+        disputed = disputedValues(sourceText, values);
+      } catch (e) {
+        // If the check cannot run, do not pretend it passed: flag every value.
+        console.warn(e);
+        disputed = [...findDates(sourceText), ...findMoney(sourceText)];
+      }
+      console.info(`[easyread] number check ${((performance.now() - tCheck) / 1000).toFixed(1)}s`);
+      $('#checking').hidden = true;
+      refreshBadges();
+    }
     renderDev(result);
     done.push('check');
     step(null);
@@ -412,6 +441,7 @@ async function run(input: { photo?: File; text?: string }, where: Where = 'devic
   } catch (err) {
     console.error(err);
     $('#writing').hidden = true;
+    $('#checking').hidden = true;
     setSteps([], null, []);
     setChip('error');
     const msg = err instanceof Error ? err.message : String(err);

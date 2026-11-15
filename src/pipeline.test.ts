@@ -1,18 +1,44 @@
 import { describe, expect, it } from 'vitest';
-import { bestSource, parseStreamLine } from './pipeline';
+import { bestSource, categorize, parseStreamLine } from './pipeline';
 
 describe('parseStreamLine', () => {
-  it('reads "category | text"', () => {
-    expect(parseStreamLine('money | You need to pay £45.00.')).toEqual({ category: 'money', text: 'You need to pay £45.00.' });
+  it('reads a plain line and picks a picture by keywords', () => {
+    expect(parseStreamLine('You need to pay £1051.14.')).toEqual({ category: 'money', text: 'You need to pay £1051.14.' });
   });
-  it('strips list markers and maps unknown categories to other', () => {
-    expect(parseStreamLine('- 1. Bills | Pay it.')).toEqual({ category: 'other', text: 'Pay it.' });
+  it('keeps a number that starts the sentence (seen: "9 other payments")', () => {
+    expect(parseStreamLine('9 other payments are due.')?.text).toBe('9 other payments are due.');
   });
-  it('ignores an echo of the format header', () => {
-    expect(parseStreamLine('category | line')).toBeNull();
+  it('strips list markers', () => {
+    expect(parseStreamLine('- Call 0800 000 0002.')?.text).toBe('Call 0800 000 0002.');
+    expect(parseStreamLine('2. Bring your medicine list.')?.text).toBe('Bring your medicine list.');
   });
-  it('ignores rows without a bar', () => {
+  it('still accepts the older "category | line" format', () => {
+    expect(parseStreamLine('council | You have a Council Tax bill.')).toEqual({ category: 'money', text: 'You have a Council Tax bill.' });
+  });
+  it('drops greetings, sign-offs and letterheads (seen from Nano)', () => {
+    for (const row of ['Dear Alex Sample', 'Thank you.', 'Reception Team', 'Example Street Surgery', 'Yours sincerely,']) {
+      expect(parseStreamLine(row)).toBeNull();
+    }
+    expect(parseStreamLine('Pay now.')?.text).toBe('Pay now.');
+  });
+  it('ignores headings, the format header and empty rows', () => {
     expect(parseStreamLine('Here is your letter:')).toBeNull();
+    expect(parseStreamLine('category | line')).toBeNull();
+    expect(parseStreamLine('   ')).toBeNull();
+  });
+});
+
+describe('categorize', () => {
+  it.each([
+    ['You might get a fine if you do not tell us.', 'warning'],
+    ['Your blood test is on Tuesday.', 'health'],
+    ['You will get PIP.', 'benefits'],
+    ['Call 0100 000 0001 for help.', 'contact'],
+    ['Pay by 14 December 2026.', 'money'],
+    ['The bill is from the council.', 'money'],
+    ['This letter is from the council.', 'council'],
+  ])('%s -> %s', (text, cat) => {
+    expect(categorize(text)).toBe(cat);
   });
 });
 

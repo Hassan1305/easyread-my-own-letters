@@ -40,11 +40,12 @@ const factsSchema = Schema.object({
   },
 });
 
-function jsonModel(where: Where, schema: Schema): GenerativeModel {
+function jsonModel(where: Where, schema: Schema, withImage = false): GenerativeModel {
   return letterModel(
     where,
     { promptOptions: { responseConstraint: schema } },
     { generationConfig: { responseMimeType: 'application/json', responseSchema: schema } },
+    withImage,
   );
 }
 
@@ -83,14 +84,14 @@ async function fileToPart(file: File): Promise<Part> {
 
 /** Downloads the on-device model if needed. Must be called from a click. */
 export async function prepareDevice(onProgress: (p: number) => void): Promise<void> {
-  await letterModel('device').initializeDeviceModel(onProgress);
+  await letterModel('device', {}, {}, true).initializeDeviceModel(onProgress);
 }
 
 export async function transcribe(file: File, where: Where): Promise<string> {
   if (!['image/jpeg', 'image/png'].includes(file.type)) {
     throw new Error('Please use a JPEG or PNG photo.');
   }
-  const res = await letterModel(where).generateContent([TRANSCRIBE_PROMPT, await fileToPart(file)]);
+  const res = await letterModel(where, {}, {}, true).generateContent([TRANSCRIBE_PROMPT, await fileToPart(file)]);
   return res.response.text().trim();
 }
 
@@ -115,7 +116,7 @@ If you are not sure about a digit, still copy what you see.`;
  * the full transcription, because the transcription is also the "source" for later checks.
  */
 export async function readValues(file: File, where: Where): Promise<PhotoValues> {
-  const res = await jsonModel(where, valuesSchema).generateContent([VALUES_PROMPT, await fileToPart(file)]);
+  const res = await jsonModel(where, valuesSchema, true).generateContent([VALUES_PROMPT, await fileToPart(file)]);
   return parseJson<PhotoValues>(res.response.text());
 }
 
@@ -134,27 +135,42 @@ Rules for every line:
 Leave out addresses, reference numbers, bands, percentages, tables of charges
 and legal small print unless the reader needs them to act.
 
-Write each line like this, one per row, and nothing else:
-category | line
-where category is one of: ${CATEGORIES.join(', ')}.
-
-Example:
-money | You need to pay £45.00.
-date | Pay by 3 March 2027.
+Write one line per row. Write nothing else. No headings, no numbers or bullets at the start.
 
 LETTER:
 `;
 
-/** Parse "category | text" into a line. Returns null for anything that is not a line. */
+// Picture category by keywords. Plain code, so it is quick, predictable and testable.
+const CATEGORY_RULES: [Category, RegExp][] = [
+  ['warning', /\b(penalty|fine|court|summons|bailiff|stop|stopped|lose|cut off|disconnect|miss(ed|ing)?|late|fail(ure)?|meter)\b/i],
+  ['health', /\b(doctor|gp|nurse|hospital|clinic|test|blood|appointment|medicines?|medications?|surgery|health|eat|drink)\b/i],
+  ['benefits', /\b(benefit|benefits|pip|dla|universal credit|allowance|pension|dwp|award(ed)?)\b/i],
+  ['contact', /\b(call|phone|ring|telephone|text|email|website|online|contact|visit|write to|www\.)|\d{4} ?\d{3} ?\d{4}/i],
+  ['money', /[£$€]|\b(pay|paid|payment|payments|bill|owe|cost|charge|balance|debt|instal(l)?ments?|refund|direct debit)\b/i],
+  ['date', /\b(due|by|until|before|deadline|date|on (mon|tue|wed|thu|fri|sat|sun))|\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b/i],
+  ['council', /\b(council|tax)\b/i],
+  ['home', /\b(home|house|property|address|flat|rent|landlord|repair)\b/i],
+];
+
+export function categorize(text: string): Category {
+  for (const [cat, re] of CATEGORY_RULES) if (re.test(text)) return cat;
+  return 'other';
+}
+
+/** Turn one row of model output into a line. Accepts plain lines and the older "category | line". */
 export function parseStreamLine(raw: string): Omit<EasyLine, 'source'> | null {
-  const row = raw.trim().replace(/^[-*•\d.)\s]+/, '');
-  const bar = row.indexOf('|');
-  if (bar < 0) return null;
-  const cat = row.slice(0, bar).trim().toLowerCase();
-  const text = row.slice(bar + 1).trim();
-  // Skip an echo of the format header ("category | line").
-  if (!text || cat === 'category' || text.toLowerCase() === 'line') return null;
-  return { category: (CATEGORIES as readonly string[]).includes(cat) ? (cat as Category) : 'other', text };
+  // Strip list markers only ("- ", "* ", "1. ", "2) "), never a number that starts the sentence.
+  let text = raw.trim().replace(/^(?:[-*•]\s+|\d{1,2}[.)]\s+)/, '');
+  const bar = text.indexOf('|');
+  if (bar >= 0 && bar < 15) text = text.slice(bar + 1).trim();
+  text = text.replace(/\*\*/g, '').trim();
+  if (!text || /^(category|line)$/i.test(text)) return null;
+  if (text.endsWith(':')) return null; // a heading, not a line
+  if (!/[a-z]/i.test(text)) return null;
+  // Greetings, sign-offs and letterheads are not Easy Read lines.
+  if (/^(dear|yours|kind regards|best wishes|regards|thank you|thanks)\b/i.test(text)) return null;
+  if (!/[.!?]$/.test(text) && text.split(/\s+/).length <= 4) return null;
+  return { category: categorize(text), text };
 }
 
 /** Find the letter sentence a line most likely came from, by shared words. No AI. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appearsIn, checkValues, findDates, findMissed, findMoney, lintLine, restoreValues, disputedValues } from './checks';
+import { appearsIn, checkValues, findDates, findMissed, findMoney, lintLine, restoreValues, disputedValues, findAmounts } from './checks';
 
 const letter = `Dear Sam Example,
 Your council tax bill for 2026 to 2027 is £1,250.00.
@@ -83,6 +83,17 @@ describe('disputedValues', () => {
   });
   it('accepts the same value written differently', () => {
     expect(disputedValues('Pay £125.00 by 14/12/2026.', { dates: ['14 December 2026'], amounts: ['£125'] })).toEqual([]);
+  });
+});
+
+describe('findAmounts', () => {
+  it('finds bare amounts with pence but not dates', () => {
+    expect(findAmounts('BALANCE IS 232.00 on 14.12.2026. Pay £125.00 or 1,051.14')).toEqual(['£125.00', '232.00', '1,051.14']);
+  });
+  it('cross-checks bare amounts (seen: 232.00 read as 232.20 on a real bill)', () => {
+    const transcript = 'YOUR 2024/25 COUNCIL TAX ACCOUNT BALANCE IS 232.20';
+    expect(disputedValues(transcript, { dates: [], amounts: ['232.00'] })).toEqual(['232.20']);
+    expect(disputedValues(transcript, { dates: [], amounts: ['£232.20'] })).toEqual([]);
   });
 });
 

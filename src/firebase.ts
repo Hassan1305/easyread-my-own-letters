@@ -45,13 +45,19 @@ export const CLOUD_MODEL = 'gemini-3.5-flash-lite';
  * the user has said yes for this run. We never use PREFER_ON_DEVICE for letters,
  * because a silent fallback would send personal data to the cloud.
  */
-export function letterModel(where: Where, onDevice: OnDeviceParams = {}, inCloud: Partial<ModelParams> = {}): GenerativeModel {
+export function letterModel(
+  where: Where,
+  onDevice: OnDeviceParams = {},
+  inCloud: Partial<ModelParams> = {},
+  withImage = false,
+): GenerativeModel {
   return getGenerativeModel(ai, {
     mode: where === 'device' ? InferenceMode.ONLY_ON_DEVICE : InferenceMode.ONLY_IN_CLOUD,
     onDeviceParams: {
       ...onDevice,
       createOptions: {
-        expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'image' }],
+        // Only ask for image input when the call sends a photo; text-only sessions are lighter.
+        expectedInputs: withImage ? [{ type: 'text', languages: ['en'] }, { type: 'image' }] : [{ type: 'text', languages: ['en'] }],
         expectedOutputs: [{ type: 'text', languages: ['en'] }],
         ...onDevice.createOptions,
       },
