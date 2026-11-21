@@ -814,3 +814,39 @@ legend {
   font-weight: normal;
   color: var(--muted);
 }
+
+/* ---------- waiting, show more, read another ---------- */
+
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  margin-bottom: 20px;
+  border-radius: var(--radius);
+  background: var(--soft);
+}
+
+.waiting img {
+  width: 96px;
+  height: 120px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.wait-title {
+  font-weight: bold;
+  font-size: 1.1em;
+  margin-bottom: 4px;
+}
+
+.more-btn,
+.again-btn {
+  margin-top: 16px;
+}
+
+.lines li.extra {
+  animation: none;
+}

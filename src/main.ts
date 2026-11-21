@@ -6,6 +6,7 @@ import {
   findDates,
   findMissed,
   findMoney,
+  findPhones,
   lintLine,
   moneyKey,
   restoreValues,
@@ -87,21 +88,34 @@ $('#app').innerHTML = `
   <!-- LETTER -->
   <section id="letter" class="view" hidden>
     <button id="back" class="link-btn">← New letter</button>
+    <h1 class="sr">Your letter</h1>
 
     <ol id="steps" class="steps" aria-label="Progress"></ol>
 
     <div id="problem" class="problem" hidden></div>
 
+    <div id="waiting" class="waiting" hidden>
+      <img id="wait-photo" alt="" hidden>
+      <div>
+        <p class="wait-title" id="wait-title">Reading your letter</p>
+        <p id="wait-note">This can take about a minute.<br>Keep this page open.</p>
+      </div>
+    </div>
+
     <p id="not-to-you" class="not-to-you" hidden><span aria-hidden="true">✉️</span> This letter was written to your doctor or another worker, not to you. Some lines may not be things you need to do. Ask someone you trust to read it with you.</p>
 
-    <section id="action" class="action" aria-live="polite" hidden></section>
+    <section id="action" class="action" hidden></section>
 
     <section id="easy" hidden>
       <h2 class="section-title">Your letter in Easy Read</h2>
-      <ol id="lines" class="lines" aria-live="polite"></ol>
+      <ol id="lines" class="lines"></ol>
+      <button id="more" class="big-btn more-btn" aria-expanded="false" aria-controls="lines" hidden></button>
       <p id="writing" class="writing" hidden><span class="dots" aria-hidden="true"></span> Writing more</p>
-      <p id="checking" class="writing" role="status" hidden><span class="dots" aria-hidden="true"></span> Checking the dates and money in your photo</p>
+      <p id="checking" class="writing" hidden><span class="dots" aria-hidden="true"></span> Checking the dates and money in your photo</p>
+      <button id="again" class="big-btn again-btn" hidden><span aria-hidden="true">📬</span> Read another letter</button>
     </section>
+
+    <p id="announce" class="sr" role="status" aria-live="polite"></p>
 
     <details id="dev" class="dev" hidden>
       <summary>Developer checks</summary>
@@ -111,7 +125,7 @@ $('#app').innerHTML = `
 </main>
 
 <nav id="tools" class="tools" hidden aria-label="Letter tools">
-  <button id="speak"><span aria-hidden="true">🔊</span>Read aloud</button>
+  <button id="speak" aria-pressed="false"><span aria-hidden="true">🔊</span>Read aloud</button>
   <button id="original-btn"><span aria-hidden="true">📄</span>Original</button>
   <button id="share"><span aria-hidden="true">💬</span>Ask someone</button>
 </nav>
@@ -189,6 +203,12 @@ let facts: LetterFacts | null = null;
 let disputed: string[] = [];
 const fixes: Fix[] = [];
 let running = false;
+/** About how many lines show before "Show more". Lines with a date, money or phone number
+ *  always show; lines with details nobody acts on (address, account number) wait behind the button. */
+const SHORT = 8;
+const DETAIL_LINE =
+  /\b(sent to|addressed to|account number|reference|customer number|nhs number|national insurance|valuation band|band [a-h]\b|use this number|issued on|date of (this )?letter|is your name)/i;
+let expanded = false;
 
 // ---------- small helpers ----------
 
@@ -246,8 +266,11 @@ function addLine(raw: EasyLine) {
   li.dataset.i = String(i);
   li.tabIndex = 0;
   li.innerHTML = lineHtml(line);
+  if (isExtra(line.text, i)) li.classList.add('extra');
   $('#lines').append(li);
   $('#easy').hidden = false;
+  $('#waiting').hidden = true;
+  updateMore();
 }
 
 function lineHtml(line: EasyLine): string {
@@ -346,9 +369,64 @@ function renderDev(r: RunResult) {
 }
 
 function showProblem(html: string, actions: string) {
+  $('#waiting').hidden = true;
   $('#problem').innerHTML = `${html}<div class="row">${actions}</div>`;
   $('#problem').hidden = false;
+  // Move focus to the message so screen reader and keyboard users hear it straight away.
+  const h = $('#problem').querySelector<HTMLElement>('h2');
+  if (h) {
+    h.tabIndex = -1;
+    h.focus();
+  }
 }
+
+/** One short message for screen readers, instead of reading every line as it streams in. */
+function announce(msg: string) {
+  $('#announce').textContent = '';
+  setTimeout(() => ($('#announce').textContent = msg), 50);
+}
+
+function showWaiting(title: string, note: string) {
+  const img = $<HTMLImageElement>('#wait-photo');
+  if (photo) {
+    img.src = URL.createObjectURL(photo);
+    img.hidden = false;
+  } else img.hidden = true;
+  $('#wait-title').textContent = title;
+  $('#wait-note').innerHTML = note;
+  $('#waiting').hidden = false;
+}
+
+// Warnings and time limits always show, even without a date or amount.
+const WARNING_LINE = /\b(must|penalty|fine[ds]?|court|bailiffs?|within \d+ (days|weeks)|do not ignore|deadline|stop(ped)? your|end your)\b/i;
+const isKeyLine = (text: string) =>
+  findDates(text).length > 0 ||
+  findMoney(text).length > 0 ||
+  findPhones(text).length > 0 ||
+  WARNING_LINE.test(text) ||
+  needsCheck(text);
+
+/** Keep the Easy Read short: show the first lines and every line with a value; the rest wait behind a button. */
+function updateMore() {
+  const extra = [...document.querySelectorAll<HTMLLIElement>('#lines li.extra')];
+  extra.forEach((li) => (li.hidden = !expanded));
+  const btn = $<HTMLButtonElement>('#more');
+  btn.hidden = extra.length === 0;
+  btn.setAttribute('aria-expanded', String(expanded));
+  btn.innerHTML = expanded
+    ? '<span aria-hidden="true">▲</span> Show fewer lines'
+    : `<span aria-hidden="true">▼</span> Show ${extra.length} more ${extra.length === 1 ? 'line' : 'lines'}`;
+}
+
+function isExtra(text: string, i: number): boolean {
+  if (i < 2) return false; // the first lines say who the letter is from and what it is about
+  if (DETAIL_LINE.test(text) && !needsCheck(text)) return true;
+  if (isKeyLine(text)) return false;
+  const shown = document.querySelectorAll('#lines li:not(.extra)').length;
+  return shown >= SHORT;
+}
+
+const visibleLines = () => [...document.querySelectorAll<HTMLLIElement>('#lines li')].filter((li) => !li.hidden);
 
 // ---------- the main flow ----------
 
@@ -366,7 +444,11 @@ function reset() {
   $('#problem').hidden = true;
   $('#not-to-you').hidden = true;
   $('#easy').querySelectorAll('.missed').forEach((n) => n.remove());
-  speechSynthesis.cancel();
+  $('#waiting').hidden = true;
+  $('#again').hidden = true;
+  $('#more').hidden = true;
+  expanded = false;
+  stopSpeaking();
 }
 
 async function run(input: { photo?: File; text?: string }, where: Where = 'device') {
@@ -391,6 +473,14 @@ async function run(input: { photo?: File; text?: string }, where: Where = 'devic
       );
       return;
     }
+    if (photo) {
+      showWaiting('Reading your letter', 'This can take about a minute.<br>Keep this page open.');
+      announce('Reading your letter. This can take about a minute.');
+    } else {
+      showWaiting('Making it easy to read', 'This takes a few seconds.');
+      announce('Making it easy to read.');
+    }
+    await pictureLib; // so every line gets its drawn picture, not a stand-in emoji
     if (where === 'device') {
       await prepareDevice(() => {});
     }
@@ -433,6 +523,7 @@ async function run(input: { photo?: File; text?: string }, where: Where = 'devic
       () => {
         $('#lines').innerHTML = '';
         lines = [];
+        updateMore();
       },
     );
     $('#writing').hidden = true;
@@ -441,6 +532,8 @@ async function run(input: { photo?: File; text?: string }, where: Where = 'devic
     result.lines = lines;
     if (!facts) renderFacts(result.facts);
     $('#tools').hidden = false;
+    const shown = visibleLines().length;
+    announce(`Your Easy Read is ready. What to do is at the top. Then ${shown} lines.`);
 
     // Second, separate read of only the dates and money in the photo, done after the
     // Easy Read is on screen so the reader is not kept waiting. Disagreements become badges.
@@ -458,6 +551,7 @@ async function run(input: { photo?: File; text?: string }, where: Where = 'devic
       console.info(`[easyread] number check ${((performance.now() - tCheck) / 1000).toFixed(1)}s`);
       $('#checking').hidden = true;
       refreshBadges();
+      if (document.querySelector('.badge')) announce('Some dates or money need checking. Look for: Check this with someone.');
     }
     renderDev(result);
     done.push('check');
@@ -465,10 +559,12 @@ async function run(input: { photo?: File; text?: string }, where: Where = 'devic
     setTimeout(() => setSteps([], null, []), 1200);
     setChip(where);
     $('#tools').hidden = false;
+    $('#again').hidden = false;
   } catch (err) {
     console.error(err);
     $('#writing').hidden = true;
     $('#checking').hidden = true;
+    $('#waiting').hidden = true;
     setSteps([], null, []);
     setChip('error');
     const msg = err instanceof Error ? err.message : String(err);
@@ -539,13 +635,21 @@ async function isReadablePhoto(file: File): Promise<boolean> {
   }
 }
 
-for (const id of ['#back', '#home']) {
+for (const id of ['#back', '#home', '#again']) {
   $(id).addEventListener('click', () => {
     if (running) return;
-    speechSynthesis.cancel();
+    stopSpeaking();
     show('start');
+    $('.hero').tabIndex = -1;
+    $('.hero').focus();
   });
 }
+
+$('#more').addEventListener('click', () => {
+  expanded = !expanded;
+  updateMore();
+  if (expanded) document.querySelector<HTMLElement>('#lines li.extra')?.focus();
+});
 
 // Tap a line: show the original with the sentence it came from.
 $('#lines').addEventListener('click', (e) => {
@@ -576,24 +680,28 @@ function openOriginal(highlight?: string) {
 $('#original-btn').addEventListener('click', () => openOriginal());
 
 // Read aloud with the browser's own voice, so letter text stays on the device.
+function setSpeakButton(on: boolean) {
+  $('#speak').setAttribute('aria-pressed', String(on));
+  $('#speak').innerHTML = on ? '<span aria-hidden="true">⏹️</span>Stop' : '<span aria-hidden="true">🔊</span>Read aloud';
+}
+function stopSpeaking() {
+  speechSynthesis.cancel();
+  document.querySelectorAll('#lines li.speaking').forEach((x) => x.classList.remove('speaking'));
+  setSpeakButton(false);
+}
 $('#speak').addEventListener('click', () => {
-  if (speechSynthesis.speaking) {
-    speechSynthesis.cancel();
-    $('#speak').innerHTML = '<span aria-hidden="true">🔊</span>Read aloud';
-    return;
-  }
+  if (speechSynthesis.speaking) return stopSpeaking();
   const rate = Number(settings.rate);
-  const items = [...document.querySelectorAll<HTMLLIElement>('#lines li')];
-  const parts = [
-    ...(facts?.actions ?? []).map((a) => [a.what, a.by && `By ${a.by}`, a.amount].filter(Boolean).join('. ')),
-    ...lines.map((l) => l.text),
+  // Read what is on screen: the action card, then the lines the person can see.
+  const items = visibleLines();
+  const parts: { text: string; li?: HTMLLIElement }[] = [
+    ...(facts?.actions ?? []).map((a) => ({ text: [a.what, a.by && `By ${a.by}`, a.amount].filter(Boolean).join('. ') })),
+    ...items.map((li) => ({ text: lines[Number(li.dataset.i)]?.text ?? '', li })),
   ];
-  const offset = parts.length - lines.length;
-  parts.forEach((text, i) => {
+  parts.forEach(({ text, li }, i) => {
     const u = new SpeechSynthesisUtterance(text);
     u.rate = rate;
     u.lang = 'en-GB';
-    const li = items[i - offset];
     u.onstart = () => {
       items.forEach((x) => x.classList.remove('speaking'));
       li?.classList.add('speaking');
@@ -601,11 +709,11 @@ $('#speak').addEventListener('click', () => {
     };
     u.onend = () => {
       li?.classList.remove('speaking');
-      if (i === parts.length - 1) $('#speak').innerHTML = '<span aria-hidden="true">🔊</span>Read aloud';
+      if (i === parts.length - 1) setSpeakButton(false);
     };
     speechSynthesis.speak(u);
   });
-  $('#speak').innerHTML = '<span aria-hidden="true">⏹️</span>Stop';
+  setSpeakButton(true);
 });
 
 // Share only the action card, chosen by the user.
@@ -687,7 +795,7 @@ $('#settings-dlg').addEventListener('change', (e) => {
   applySettings();
 });
 applySettings();
-loadPictureLibrary();
+const pictureLib = loadPictureLibrary();
 
 // Dev only: run a synthetic letter as a fake photo. In the console:
 //   await __testPhoto('council-tax', 'phone')   // styles: clean | phone | blurry
@@ -702,5 +810,6 @@ if (import.meta.env.DEV) {
       return `${file.name} ${Math.round(file.size / 1024)} KB`;
     },
     __lastResult: () => result,
+    __axe: async () => (await import('./dev/axe')).runAxe(),
   });
 }

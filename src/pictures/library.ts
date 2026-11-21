@@ -1,6 +1,6 @@
 // Loads the reviewed picture library. Only pictures a person approved are shown.
 import type { Category } from '../pipeline';
-import { matchPicture } from './vocab';
+import { CATEGORY_FALLBACK, matchPicture } from './vocab';
 
 type Entry = { id: string; file: string; reviewed: boolean; approved: boolean };
 
@@ -23,7 +23,8 @@ export async function loadPictureLibrary(): Promise<void> {
   }
 }
 
-/** URL of the approved picture for a line, or null to use the emoji. */
+/** URL of the approved picture for a line. Falls back to the category picture, then the letter
+ *  picture, so every line uses the same drawn style. Null only if the library is not loaded. */
 export function pictureFor(text: string, category: Category): string | null {
-  return approved.get(matchPicture(text, category)) ?? null;
+  return approved.get(matchPicture(text, category)) ?? approved.get(CATEGORY_FALLBACK[category]) ?? approved.get('letter') ?? null;
 }

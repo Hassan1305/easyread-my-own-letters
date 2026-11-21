@@ -63,3 +63,10 @@ describe('withDeadlineAction (QA: Haringey card missed the first payment)', () =
     expect(withDeadlineAction(a, lines)).toBe(a);
   });
 });
+
+describe('parseStreamLine: broken model output', () => {
+  it('drops lines with leaked raw tokens', () => {
+    expect(parseStreamLine('Your account number is <0x00><0x00>.')).toBeNull();
+    expect(parseStreamLine('Your account number is 123456.')).not.toBeNull();
+  });
+});

@@ -209,6 +209,8 @@ export function parseStreamLine(raw: string): Omit<EasyLine, 'source'> | null {
   if (!text || /^(category|line)$/i.test(text)) return null;
   if (text.endsWith(':')) return null; // a heading, not a line
   if (!/[a-z]/i.test(text)) return null;
+  // Raw model tokens that leaked into the text ("<0x00>") mean the line is broken.
+  if (/<0x[0-9a-f]{2}>|<\/?s>|<unk>/i.test(text)) return null;
   // Greetings, sign-offs and letterheads are not Easy Read lines.
   if (/^(dear|yours|kind regards|best wishes|regards|thank you|thanks)\b/i.test(text)) return null;
   if (!/[.!?]$/.test(text) && text.split(/\s+/).length <= 4) return null;
