@@ -503,13 +503,32 @@ button {
 
 .pic {
   flex-shrink: 0;
-  width: 64px;
-  height: 64px;
+  width: 88px;
+  height: 88px;
   border-radius: 14px;
   background: var(--soft);
   display: grid;
   place-items: center;
-  font-size: 34px;
+  font-size: 40px;
+  overflow: hidden;
+}
+
+.pic.has-img {
+  background: #fff;
+  border: 1px solid var(--line);
+}
+
+.pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+@media (max-width: 420px) {
+  .pic {
+    width: 72px;
+    height: 72px;
+  }
 }
 
 .txt {

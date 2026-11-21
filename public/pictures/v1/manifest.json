@@ -1,0 +1,322 @@
+{
+  "appointment": {
+    "id": "appointment",
+    "file": "appointment.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:27:47.799Z"
+  },
+  "assessment": {
+    "id": "assessment",
+    "file": "assessment.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:27:02.304Z"
+  },
+  "benefits-money": {
+    "id": "benefits-money",
+    "file": "benefits-money.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:27:04.942Z"
+  },
+  "bill": {
+    "id": "bill",
+    "file": "bill.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:28:07.193Z"
+  },
+  "blood-test": {
+    "id": "blood-test",
+    "file": "blood-test.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:24:33.239Z"
+  },
+  "bring": {
+    "id": "bring",
+    "file": "bring.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:29:09.549Z"
+  },
+  "change": {
+    "id": "change",
+    "file": "change.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:29:01.812Z"
+  },
+  "council": {
+    "id": "council",
+    "file": "council.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:29:38.993Z"
+  },
+  "council-tax": {
+    "id": "council-tax",
+    "file": "council-tax.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:26:49.539Z"
+  },
+  "court": {
+    "id": "court",
+    "file": "court.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:24:01.707Z"
+  },
+  "date": {
+    "id": "date",
+    "file": "date.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:29:32.009Z"
+  },
+  "deadline": {
+    "id": "deadline",
+    "file": "deadline.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:29:23.337Z"
+  },
+  "direct-debit": {
+    "id": "direct-debit",
+    "file": "direct-debit.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:26:16.389Z"
+  },
+  "discount": {
+    "id": "discount",
+    "file": "discount.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:26:31.346Z"
+  },
+  "doctor": {
+    "id": "doctor",
+    "file": "doctor.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:28:32.575Z"
+  },
+  "energy": {
+    "id": "energy",
+    "file": "energy.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:28:36.764Z"
+  },
+  "fine-penalty": {
+    "id": "fine-penalty",
+    "file": "fine-penalty.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:24:02.182Z"
+  },
+  "form": {
+    "id": "form",
+    "file": "form.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:28:56.105Z"
+  },
+  "help-advice": {
+    "id": "help-advice",
+    "file": "help-advice.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:27:39.938Z"
+  },
+  "home": {
+    "id": "home",
+    "file": "home.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:28:47.870Z"
+  },
+  "hospital": {
+    "id": "hospital",
+    "file": "hospital.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:28:22.073Z"
+  },
+  "id-number": {
+    "id": "id-number",
+    "file": "id-number.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:29:16.856Z"
+  },
+  "letter": {
+    "id": "letter",
+    "file": "letter.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:29:59.799Z"
+  },
+  "medicine": {
+    "id": "medicine",
+    "file": "medicine.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:24:40.327Z"
+  },
+  "meter": {
+    "id": "meter",
+    "file": "meter.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:24:16.649Z"
+  },
+  "missed": {
+    "id": "missed",
+    "file": "missed.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:25:32.443Z"
+  },
+  "no-food": {
+    "id": "no-food",
+    "file": "no-food.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:24:25.111Z"
+  },
+  "not-sure": {
+    "id": "not-sure",
+    "file": "not-sure.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:29:52.761Z"
+  },
+  "nurse": {
+    "id": "nurse",
+    "file": "nurse.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:28:16.620Z"
+  },
+  "owe-money": {
+    "id": "owe-money",
+    "file": "owe-money.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:26:48.281Z"
+  },
+  "pay-bill": {
+    "id": "pay-bill",
+    "file": "pay-bill.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:28:03.180Z"
+  },
+  "phone-call": {
+    "id": "phone-call",
+    "file": "phone-call.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:27:14.892Z"
+  },
+  "refund": {
+    "id": "refund",
+    "file": "refund.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:26:20.800Z"
+  },
+  "someone-you-trust": {
+    "id": "someone-you-trust",
+    "file": "someone-you-trust.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:26:06.821Z"
+  },
+  "tell-us": {
+    "id": "tell-us",
+    "file": "tell-us.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:27:34.213Z"
+  },
+  "time": {
+    "id": "time",
+    "file": "time.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:27:53.209Z"
+  },
+  "warning": {
+    "id": "warning",
+    "file": "warning.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:29:47.535Z"
+  },
+  "water": {
+    "id": "water",
+    "file": "water.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:25:32.428Z"
+  },
+  "website": {
+    "id": "website",
+    "file": "website.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:27:18.388Z"
+  },
+  "write-letter": {
+    "id": "write-letter",
+    "file": "write-letter.jpg",
+    "model": "gemini-nano-banana-2.1",
+    "reviewed": true,
+    "approved": true,
+    "createdAt": "2026-11-21T10:27:28.156Z"
+  }
+}

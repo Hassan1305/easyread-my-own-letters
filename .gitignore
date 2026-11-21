@@ -28,3 +28,6 @@ dist-ssr
 
 # Third-party sample letters for local testing only (not ours to relicense)
 test-photos/
+
+# Full-size generated pictures (the app ships the small copies in public/pictures/v1/small)
+assets-src/

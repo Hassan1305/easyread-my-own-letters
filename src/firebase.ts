@@ -33,7 +33,7 @@ if (firebaseConfigured) {
   });
 }
 
-const ai = getAI(app, { backend: new GoogleAIBackend() });
+export const ai = getAI(app, { backend: new GoogleAIBackend() });
 
 export type Where = 'device' | 'cloud';
 

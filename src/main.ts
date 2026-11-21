@@ -15,6 +15,7 @@ import {
 import { firebaseConfigured, type Where } from './firebase';
 import { MIN_SHARPNESS, sharpness } from './photoQuality';
 import { makeEasyRead, prepareDevice, readValues, transcribe, withTimeout, type Category, type EasyLine, type LetterFacts, type RunResult } from './pipeline';
+import { loadPictureLibrary, pictureFor } from './pictures/library';
 import { SAMPLES } from './samples';
 
 // Placeholder pictures until the reviewed picture library exists.
@@ -245,7 +246,10 @@ function addLine(raw: EasyLine) {
 }
 
 function lineHtml(line: EasyLine): string {
-  return `<span class="pic" aria-hidden="true">${PICTURES[line.category] ?? PICTURES.other}</span>
+  // A reviewed picture from the library when there is one, otherwise the emoji.
+  const url = pictureFor(line.text, line.category);
+  const pic = url ? `<img src="${url}" alt="" loading="lazy">` : PICTURES[line.category] ?? PICTURES.other;
+  return `<span class="pic${url ? ' has-img' : ''}" aria-hidden="true">${pic}</span>
     <span class="txt">${esc(line.text)}${needsCheck(line.text) ? CHECK_BADGE : ''}</span>`;
 }
 
@@ -635,6 +639,7 @@ $('#settings-dlg').addEventListener('change', (e) => {
   applySettings();
 });
 applySettings();
+loadPictureLibrary();
 
 // Dev only: run a synthetic letter as a fake photo. In the console:
 //   await __testPhoto('council-tax', 'phone')   // styles: clean | phone | blurry
