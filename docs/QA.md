@@ -56,12 +56,21 @@ deadline is on the action card, no false reassurance, no invented date for a pla
 - **Contrast**: all checked text ≥ 5.5:1 (WCAG AA needs 4.5:1). ✅ **Tap targets**: none under 44px. ✅ **Language** set. ✅
 - **Production build**: 904 KB in total with pictures. No dev tools, no source maps, App Check debug mode off. ✅
 
+## 3b. UI and accessibility pass (21 Nov 2026)
+
+- **axe-core** (dev dependency, `await __axe()` in the console): start screen 0 violations; finished letter 0 violations (fixed: letter screen had no `<h1>`).
+- **Screen readers**: lines are no longer announced one by one as they stream; one message instead ("Your Easy Read is ready... 10 lines", "Some dates or money need checking").
+- **Focus**: error screens move focus to their heading; going back moves focus to the start heading; Show more moves focus to the first new line.
+- **Read aloud** has `aria-pressed` and reads only the lines on screen. **Show more** has `aria-expanded`.
+- **Pictures**: every line uses a drawn picture (category picture, then the letter picture); emoji no longer mix in.
+- **End of letter**: "Read another letter" button.
+- **Broken output**: lines with raw model tokens (`<0x00>`) are dropped (seen on the Haringey bill).
+
 ## 4. Known issues (not fixed)
 
-- **Length**: real letters give 15–25 lines; Easy Read asks for 12. Nano ignores the limit. Option: show 12 and a "Show more" button.
-- **Speed**: real photos take 45–75s in total (photo reading 20–35s, sometimes more). The first Easy Read line appears ~2s after reading.
+- **Length**: real letters give 15–25 lines; Nano ignores the limit. Now handled in the UI: about 8 lines show, plus every line with a date, money, phone number or warning; details nobody acts on (address, account number) and the rest sit behind **Show more**. Haringey bill: 14 lines, 8 shown.
+- **Speed**: real photos take 45–75s in total (photo reading 20–35s, sometimes more). The first Easy Read line appears ~2s after reading. The wait now shows the photo and says it can take about a minute.
 - **Meaning slips and made-up lines** a code check cannot catch: "You did not refer [the patient]"; on a short GP letter Nano added "If his blood pressure changes, contact me", which the letter does not say. The original is always one tap away, and letters to a doctor now carry a warning note.
 - **Photo misreads** are only caught when the two reads disagree. Both reads can make the same mistake.
 - **App Check errors** in the console on browsers whose debug token is not registered (development only).
-- Full accessibility scan (axe) not run: loading it from a CDN was blocked; add it as a dev dependency next.
-- Not tested: a real phone camera, Android, screen readers (VoiceOver / TalkBack).
+- Not tested: a real phone camera, Android, a real screen reader session (VoiceOver / TalkBack), zoom to 200-400%.
