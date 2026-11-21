@@ -21,7 +21,8 @@ const config = firebaseConfigured
 
 export const app: FirebaseApp = initializeApp(config);
 
-if (firebaseConfigured) {
+// App Check needs a browser (reCAPTCHA); skip it in unit tests running in Node.
+if (firebaseConfigured && typeof window !== 'undefined') {
   if (env.DEV) {
     // Prints a debug token in the console. Register it in Firebase console >
     // App Check > Apps > Manage debug tokens. Never commit the token.
@@ -50,6 +51,7 @@ export function letterModel(
   onDevice: OnDeviceParams = {},
   inCloud: Partial<ModelParams> = {},
   withImage = false,
+  signal?: AbortSignal,
 ): GenerativeModel {
   return getGenerativeModel(ai, {
     mode: where === 'device' ? InferenceMode.ONLY_ON_DEVICE : InferenceMode.ONLY_IN_CLOUD,
@@ -59,6 +61,8 @@ export function letterModel(
         // Only ask for image input when the call sends a photo; text-only sessions are lighter.
         expectedInputs: withImage ? [{ type: 'text', languages: ['en'] }, { type: 'image' }] : [{ type: 'text', languages: ['en'] }],
         expectedOutputs: [{ type: 'text', languages: ['en'] }],
+        // Aborting this signal destroys the on-device session, so a stuck call frees the model.
+        ...(signal ? { signal } : {}),
         ...onDevice.createOptions,
       },
     },

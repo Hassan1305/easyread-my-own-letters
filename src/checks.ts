@@ -67,8 +67,21 @@ export function appearsIn(source: string, value: string): boolean {
 
 export interface ValueCheck {
   value: string;
-  kind: 'date' | 'money';
+  kind: 'date' | 'money' | 'phone';
   ok: boolean;
+}
+
+// UK phone numbers: 0800 000 0002, (01234) 567890, 0100 000 0001, 077 7777 777.
+const PHONE_PATTERN = /(?<![\d])(?:\(0\d{2,4}\)|0\d{2,4})[\s-]?\d{3,4}[\s-]?\d{3,4}(?![\d])/g;
+
+export function findPhones(text: string): string[] {
+  return uniq([...text.matchAll(PHONE_PATTERN)].map((m) => m[0]));
+}
+
+/** A phone number is fine when the same digits, in order, are in the letter. A wrong digit means a wrong call. */
+export function phoneAppearsIn(source: string, value: string): boolean {
+  const digits = value.replace(/\D/g, '');
+  return findPhones(source).some((p) => p.replace(/\D/g, '') === digits);
 }
 
 /** Every date and money amount inside `shown` must also be in `source`. */
@@ -86,6 +99,7 @@ export function checkValues(source: string, shown: string): ValueCheck[] {
   return [
     ...findDates(shown).map((value) => ({ value, kind: 'date' as const, ok: appearsIn(source, value) })),
     ...findMoney(shown).map((value) => ({ value, kind: 'money' as const, ok: moneyAppearsIn(source, value) })),
+    ...findPhones(shown).map((value) => ({ value, kind: 'phone' as const, ok: phoneAppearsIn(source, value) })),
   ];
 }
 

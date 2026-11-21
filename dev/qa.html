@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EasyRead QA</title>
+    <style>
+      body { font-family: Arial, sans-serif; margin: 0; padding: 16px; background: #f6f7f9; color: #111; }
+      header { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; }
+      h1 { font-size: 20px; margin: 0; }
+      button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 0; background: #0b57d0; color: #fff; cursor: pointer; }
+      section { background: #fff; border-left: 6px solid #146c2e; border-radius: 8px; padding: 10px 14px; margin-bottom: 10px; }
+      section.fail { border-left-color: #b3261e; }
+      h2 { font-size: 16px; margin: 0 0 4px; }
+      .t { color: #555; font-size: 13px; margin: 0 0 6px; }
+      ul, ol { margin: 4px 0; font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <header><h1>EasyRead QA</h1><button id="run">Run all</button><span id="sum"></span></header>
+    <div id="out"></div>
+    <script type="module" src="/src/dev/qa.ts"></script>
+  </body>
+</html>

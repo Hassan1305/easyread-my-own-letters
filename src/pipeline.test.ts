@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestSource, categorize, parseStreamLine } from './pipeline';
+import { bestSource, categorize, parseStreamLine, withDeadlineAction } from './pipeline';
 
 describe('parseStreamLine', () => {
   it('reads a plain line and picks a picture by keywords', () => {
@@ -49,5 +49,17 @@ describe('bestSource', () => {
   });
   it('returns nothing when no sentence is close', () => {
     expect(bestSource('Bring your medicine list.', letter)).toBe('');
+  });
+});
+
+describe('withDeadlineAction (QA: Haringey card missed the first payment)', () => {
+  const lines = ['Your Council Tax bill is here.', 'The first payment is due 25/04/2025.', 'You owe £1051.14.'];
+  it('adds the payment line when no action has a date', () => {
+    const out = withDeadlineAction([{ what: 'tell us of changes', by: '', amount: '' }], lines);
+    expect(out[0]).toEqual({ what: 'The first payment is due 25/04/2025', by: '25/04/2025', amount: '' });
+  });
+  it('leaves actions alone when one already has a date', () => {
+    const a = [{ what: 'pay', by: '14 December 2026', amount: '£125.00' }];
+    expect(withDeadlineAction(a, lines)).toBe(a);
   });
 });

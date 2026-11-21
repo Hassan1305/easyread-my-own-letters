@@ -97,6 +97,17 @@ describe('findAmounts', () => {
   });
 });
 
+describe('phone numbers (QA: a wrong digit means a wrong call)', () => {
+  const letter = 'Call us free on 0800 000 0002. Clinic (01234) 567890.';
+  it('accepts numbers copied exactly, in any spacing', () => {
+    expect(checkValues(letter, 'Call 0800 000 0002.').every((c) => c.ok)).toBe(true);
+    expect(checkValues(letter, 'Call 01234 567890.').every((c) => c.ok)).toBe(true);
+  });
+  it('flags a number with a wrong digit', () => {
+    expect(checkValues(letter, 'Call 0800 000 0012.')).toEqual([{ value: '0800 000 0012', kind: 'phone', ok: false }]);
+  });
+});
+
 describe('lintLine', () => {
   it('accepts a good Easy Read line', () => {
     expect(lintLine('You need to pay £125.00.')).toEqual([]);

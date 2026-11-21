@@ -30,6 +30,12 @@ describe('matchPicture (lines seen from Nano)', () => {
     ['The time is 8:40am.', 'time'],
     ['Haringey Council sent you a bill.', 'bill'],
     ['If you cannot come, call the surgery.', 'missed'],
+    ['Call the surgery if you miss it.', 'missed'],
+    ['Missing the test can delay your treatment.', 'missed'],
+    // QA: money was read as a time, and a title as a missed appointment.
+    ['Your payment is £57.45 a week.', 'pay-bill'],
+    ['It is about Miss Smith.', 'letter'],
+    ['We are open 8am to 6pm.', 'time'],
   ])('%s -> %s', (text, id) => {
     expect(matchPicture(text, 'other')).toBe(id);
   });

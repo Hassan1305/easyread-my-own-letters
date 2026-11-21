@@ -618,7 +618,7 @@ button {
 .foot {
   text-align: center;
   color: var(--muted);
-  font-size: 0.8em;
+  font-size: 1em;
   padding: 16px 16px 96px;
 }
 
@@ -793,4 +793,24 @@ legend {
     animation: none !important;
     transition: none !important;
   }
+}
+
+.paste-msg {
+  color: var(--warn);
+  font-weight: bold;
+  margin: 0 0 8px;
+}
+
+.not-to-you {
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: #fff4e5;
+  border: 2px solid #b26a00;
+  color: #111;
+  margin: 0 0 16px;
+}
+
+.steps .progress {
+  font-weight: normal;
+  color: var(--muted);
 }

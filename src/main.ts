@@ -14,7 +14,7 @@ import {
 } from './checks';
 import { firebaseConfigured, type Where } from './firebase';
 import { MIN_SHARPNESS, sharpness } from './photoQuality';
-import { makeEasyRead, prepareDevice, readValues, transcribe, withTimeout, type Category, type EasyLine, type LetterFacts, type RunResult } from './pipeline';
+import { makeEasyRead, prepareDevice, readValues, transcribe, withDeadlineAction, type Category, type EasyLine, type LetterFacts, type RunResult } from './pipeline';
 import { loadPictureLibrary, pictureFor } from './pictures/library';
 import { SAMPLES } from './samples';
 
@@ -56,14 +56,14 @@ $('#app').innerHTML = `
     <h1 class="hero">Got a letter<br>that is hard to read?</h1>
     <p class="lead">Take a photo. I will make it easy to read.<br>Your letter stays on this device.</p>
 
-    <label class="big-btn primary" for="camera">
+    <button class="big-btn primary" data-pick="camera">
       <span aria-hidden="true">📷</span> Take a photo of your letter
-    </label>
+    </button>
     <input id="camera" type="file" accept="image/jpeg,image/png" capture="environment" hidden>
 
-    <label class="big-btn" for="gallery">
+    <button class="big-btn" data-pick="gallery">
       <span aria-hidden="true">🖼️</span> Choose a photo
-    </label>
+    </button>
     <input id="gallery" type="file" accept="image/jpeg,image/png" hidden>
 
     <h2 class="sub">Or try a sample letter</h2>
@@ -75,7 +75,9 @@ $('#app').innerHTML = `
 
     <details class="paste">
       <summary>Type or paste the letter instead</summary>
+      <label for="text" class="sr">Letter text</label>
       <textarea id="text" rows="7" placeholder="Paste the letter text here"></textarea>
+      <p id="paste-msg" class="paste-msg" role="alert" hidden>Type or paste the letter first.</p>
       <button id="go-text" class="big-btn primary">Make it easy to read</button>
     </details>
 
@@ -89,6 +91,8 @@ $('#app').innerHTML = `
     <ol id="steps" class="steps" aria-label="Progress"></ol>
 
     <div id="problem" class="problem" hidden></div>
+
+    <p id="not-to-you" class="not-to-you" hidden><span aria-hidden="true">✉️</span> This letter was written to your doctor or another worker, not to you. Some lines may not be things you need to do. Ask someone you trust to read it with you.</p>
 
     <section id="action" class="action" aria-live="polite" hidden></section>
 
@@ -192,6 +196,7 @@ function show(view: 'start' | 'letter') {
   $('#start').hidden = view !== 'start';
   $('#letter').hidden = view !== 'letter';
   $('#tools').hidden = true;
+  if (view === 'start') setChip('idle');
   window.scrollTo({ top: 0 });
 }
 
@@ -201,7 +206,7 @@ function setSteps(ids: StepId[], current: StepId | null, done: StepId[]) {
       const state = done.includes(id) ? 'done' : id === current ? 'now' : 'todo';
       const icon = state === 'done' ? '✓' : state === 'now' ? '' : '';
       return `<li class="${state}"><span class="dot" aria-hidden="true">${icon}</span>${STEP_LABELS[id]}${
-        state === 'now' ? '<span class="sr"> (working)</span>' : ''
+        state === 'now' ? '<span class="progress"></span><span class="sr"> (working)</span>' : ''
       }</li>`;
     })
     .join('');
@@ -273,6 +278,9 @@ function renderFacts(f: LetterFacts) {
       a.by = '';
     }
   }
+  // The facts step sometimes misses the main payment. If no action has a date, use the
+  // Easy Read line that says what to pay and when (its values are checked like any line).
+  f.actions = withDeadlineAction(f.actions ?? [], lines.map((l) => l.text));
   const actions = f.actions ?? [];
   const moneyLetter = ['bank', 'energy', 'council', 'benefits', 'water'].includes(f.senderType);
   $('#action').innerHTML = `
@@ -356,6 +364,7 @@ function reset() {
   $('#easy').hidden = true;
   $('#dev').hidden = true;
   $('#problem').hidden = true;
+  $('#not-to-you').hidden = true;
   $('#easy').querySelectorAll('.missed').forEach((n) => n.remove());
   speechSynthesis.cancel();
 }
@@ -372,6 +381,16 @@ async function run(input: { photo?: File; text?: string }, where: Where = 'devic
   setChip(where === 'cloud' ? 'cloud' : 'idle');
 
   try {
+    if (photo && !(await isReadablePhoto(photo))) {
+      setSteps([], null, []);
+      showProblem(
+        `<h2><span aria-hidden="true">🖼️</span> This file does not work</h2>
+         <p>Please use a photo of the letter.</p>
+         <p>If it is an iPhone photo, take a screenshot of it and use that.</p>`,
+        `<button class="big-btn primary" data-pick="camera"><span aria-hidden="true">📷</span> Take a photo</button>`,
+      );
+      return;
+    }
     if (where === 'device') {
       await prepareDevice(() => {});
     }
@@ -386,20 +405,24 @@ async function run(input: { photo?: File; text?: string }, where: Where = 'devic
           `<h2><span aria-hidden="true">📷</span> This photo is not clear</h2>
            <p>I cannot read it well enough to be safe.</p>
            <p>Put the letter flat, in good light, and take it again.</p>`,
-          `<label class="big-btn primary" for="camera"><span aria-hidden="true">📷</span> Take it again</label>`,
+          `<button class="big-btn primary" data-pick="camera"><span aria-hidden="true">📷</span> Take it again</button>`,
         );
         return;
       }
       done.push('photo');
       step('read');
       const tRead = performance.now();
-      sourceText = await withTimeout(transcribe(photo, where), 90_000, 'Reading the photo took too long. Please try again.');
+      sourceText = await transcribe(photo, where, (chars) => {
+        const progress = $('#steps').querySelector('li.now .progress');
+        if (progress) progress.textContent = ` · ${Math.round(chars / 6)} words`;
+      });
       console.info(`[easyread] read photo ${((performance.now() - tRead) / 1000).toFixed(1)}s`);
       done.push('read');
     } else {
       sourceText = input.text ?? '';
     }
 
+    $('#not-to-you').hidden = !writtenToSomeoneElse(sourceText);
     step('write');
     $('#writing').hidden = false;
     result = await makeEasyRead(
@@ -425,7 +448,7 @@ async function run(input: { photo?: File; text?: string }, where: Where = 'devic
       $('#checking').hidden = false;
       const tCheck = performance.now();
       try {
-        const values = await withTimeout(readValues(photo, where), 90_000, 'Checking the numbers took too long.');
+        const values = await readValues(photo, where);
         disputed = disputedValues(sourceText, values);
       } catch (e) {
         // If the check cannot run, do not pretend it passed: flag every value.
@@ -456,7 +479,9 @@ async function run(input: { photo?: File; text?: string }, where: Where = 'devic
            <p>This device may not have the private reader.</p>
            ${canCloud ? '<p>I can use Google cloud instead. That sends your letter to Google.</p>' : ''}
            <details class="small"><summary>Details</summary>${esc(msg)}</details>`
-        : `<h2>Something went wrong</h2><details class="small"><summary>Details</summary>${esc(msg)}</details>`,
+        : `<h2><span aria-hidden="true">😕</span> I could not reach Google cloud</h2>
+           <p>Check the internet is on, then try again.</p>
+           <details class="small"><summary>Details</summary>${esc(msg)}</details>`,
       `<button class="big-btn primary" id="retry">Try again</button>
        ${canCloud ? `<button class="big-btn" id="use-cloud"><span aria-hidden="true">☁️</span> Use Google cloud this time</button>` : ''}`,
     );
@@ -488,8 +513,31 @@ document.querySelectorAll<HTMLButtonElement>('.sample').forEach((b) =>
 
 $('#go-text').addEventListener('click', () => {
   const text = $<HTMLTextAreaElement>('#text').value.trim();
+  $('#paste-msg').hidden = Boolean(text);
   if (text) run({ text });
+  else $('#text').focus();
 });
+
+// Photo buttons open the hidden file inputs (buttons work with keyboard and switch access).
+document.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pick]');
+  if (b) $<HTMLInputElement>(`#${b.dataset.pick}`).click();
+});
+
+/** Only JPEG and PNG photos that the browser can open. */
+function writtenToSomeoneElse(text: string): boolean {
+  return /^\s*dear\s+(dr\.?|doctor|colleague|gp)\b/im.test(text) || /\bthis letter is for your gp\b/i.test(text);
+}
+
+async function isReadablePhoto(file: File): Promise<boolean> {
+  if (!['image/jpeg', 'image/png'].includes(file.type)) return false;
+  try {
+    (await createImageBitmap(file)).close();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 for (const id of ['#back', '#home']) {
   $(id).addEventListener('click', () => {

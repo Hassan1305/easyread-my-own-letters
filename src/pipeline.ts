@@ -1,4 +1,5 @@
 import { Schema, type GenerativeModel, type Part } from 'firebase/ai';
+import { findDates, findMoney } from './checks';
 import { letterModel, type Where } from './firebase';
 
 export const CATEGORIES = ['money', 'health', 'home', 'benefits', 'council', 'contact', 'date', 'warning', 'other'] as const;
@@ -40,12 +41,13 @@ const factsSchema = Schema.object({
   },
 });
 
-function jsonModel(where: Where, schema: Schema, withImage = false): GenerativeModel {
+function jsonModel(where: Where, schema: Schema, withImage = false, signal?: AbortSignal): GenerativeModel {
   return letterModel(
     where,
     { promptOptions: { responseConstraint: schema } },
     { generationConfig: { responseMimeType: 'application/json', responseSchema: schema } },
     withImage,
+    signal,
   );
 }
 
@@ -87,12 +89,48 @@ export async function prepareDevice(onProgress: (p: number) => void): Promise<vo
   await letterModel('device', {}, {}, true).initializeDeviceModel(onProgress);
 }
 
-export async function transcribe(file: File, where: Where): Promise<string> {
+/**
+ * Reads the photo into text. Streams, so a slow but working read is not cut off:
+ * it only stops when the model writes nothing for STALL_MS, and then it aborts the session.
+ */
+export async function transcribe(file: File, where: Where, onProgress?: (chars: number) => void): Promise<string> {
   if (!['image/jpeg', 'image/png'].includes(file.type)) {
     throw new Error('Please use a JPEG or PNG photo.');
   }
-  const res = await letterModel(where, {}, {}, true).generateContent([TRANSCRIBE_PROMPT, await fileToPart(file)]);
-  return res.response.text().trim();
+  const ctl = new AbortController();
+  try {
+    const res = await stallGuard(
+      letterModel(where, {}, {}, true, ctl.signal).generateContentStream([TRANSCRIBE_PROMPT, await fileToPart(file)], { signal: ctl.signal }),
+      ctl,
+    );
+    let text = '';
+    const it = res.stream[Symbol.asyncIterator]();
+    for (let next = await stallGuard(it.next(), ctl); !next.done; next = await stallGuard(it.next(), ctl)) {
+      text += next.value.text();
+      onProgress?.(text.length);
+    }
+    return text.trim();
+  } finally {
+    ctl.abort();
+  }
+}
+
+/** Waits for one step of a model call. If nothing comes for STALL_MS, aborts the whole call. */
+function stallGuard<T>(p: Promise<T>, ctl: AbortController): Promise<T> {
+  return withTimeout(p, STALL_MS, 'The reader stopped. Please try again.').catch((e) => {
+    ctl.abort();
+    throw e;
+  });
+}
+
+/** One whole (non-streamed) model call with a time limit that aborts the call when it runs out. */
+async function withAbort<T>(ms: number, message: string, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const ctl = new AbortController();
+  try {
+    return await withTimeout(run(ctl.signal), ms, message);
+  } finally {
+    ctl.abort();
+  }
 }
 
 export interface PhotoValues {
@@ -116,7 +154,10 @@ If you are not sure about a digit, still copy what you see.`;
  * the full transcription, because the transcription is also the "source" for later checks.
  */
 export async function readValues(file: File, where: Where): Promise<PhotoValues> {
-  const res = await jsonModel(where, valuesSchema, true).generateContent([VALUES_PROMPT, await fileToPart(file)]);
+  const part = await fileToPart(file);
+  const res = await withAbort(90_000, 'Checking the numbers took too long.', (signal) =>
+    jsonModel(where, valuesSchema, true, signal).generateContent([VALUES_PROMPT, part], { signal }),
+  );
   return parseJson<PhotoValues>(res.response.text());
 }
 
@@ -132,6 +173,7 @@ Rules for every line:
 - Never say "you do not need to do anything" or "do not worry".
 - Put the most important thing first: what the reader must do, and by when.
 - Write 12 lines or fewer in total. Only what the reader needs to know or do.
+- Keep "if" conditions with the rule they belong to. Never drop the "if" part.
 Leave out addresses, reference numbers, bands, percentages, tables of charges
 and legal small print unless the reader needs them to act.
 
@@ -194,7 +236,8 @@ export function bestSource(line: string, sourceText: string): string {
 
 async function streamLines(prompt: string, where: Where, onLine: (l: EasyLine) => void): Promise<{ lines: EasyLine[]; source: string }> {
   const sourceText = prompt.slice(prompt.lastIndexOf('LETTER:\n') + 8);
-  const res = await letterModel(where).generateContentStream(prompt);
+  const ctl = new AbortController();
+  const res = await stallGuard(letterModel(where, {}, {}, false, ctl.signal).generateContentStream(prompt, { signal: ctl.signal }), ctl);
   const lines: EasyLine[] = [];
   let buffer = '';
   const emit = (raw: string) => {
@@ -208,7 +251,7 @@ async function streamLines(prompt: string, where: Where, onLine: (l: EasyLine) =
   const it = res.stream[Symbol.asyncIterator]();
   for (;;) {
     // Watchdog: the on-device model has been seen to hang with no output.
-    const next = await withTimeout(it.next(), STALL_MS, 'The reader stopped. Please try again.');
+    const next = await stallGuard(it.next(), ctl);
     if (next.done) break;
     const text = next.value.text();
     raw += text;
@@ -223,7 +266,19 @@ async function streamLines(prompt: string, where: Where, onLine: (l: EasyLine) =
   return { lines, source: String(final.inferenceSource ?? where) };
 }
 
-const STALL_MS = 45_000;
+// Longest the model may go without writing anything (the first words include reading the photo).
+const STALL_MS = 60_000;
+
+/**
+ * The facts step sometimes misses the main payment. If no action has a date, add the
+ * Easy Read line that says what to pay and when. Its values are checked like any line.
+ */
+export function withDeadlineAction(actions: LetterFacts['actions'], lines: string[]): LetterFacts['actions'] {
+  if (actions.some((a) => a.by)) return actions;
+  const line = lines.find((l) => findDates(l).length && /\b(pay|paid|payment|due|instal)/i.test(l));
+  if (!line || actions.some((a) => a.what === line.replace(/\.$/, ''))) return actions;
+  return [{ what: line.replace(/\.$/, ''), by: findDates(line)[0], amount: findMoney(line)[0] ?? '' }, ...actions];
+}
 
 export function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
@@ -247,10 +302,17 @@ export async function makeEasyRead(
   // The on-device model answers one request at a time, so start the streamed lines first:
   // the reader sees words within seconds, and the action card fills in after.
   const linesJob = streamLines(STREAM_PROMPT + sourceText, where, onLine);
-  const factsJob = jsonModel(where, factsSchema)
-    .generateContent(FACTS_PROMPT + sourceText)
-    .then((r) => {
-      const f = parseJson<LetterFacts>(r.response.text());
+  // This waits in line behind the streamed lines, so its limit is generous. If it fails,
+  // the Easy Read lines still show and the action card is built from them.
+  const factsJob = withAbort(180_000, 'Finding what to do took too long.', (signal) =>
+    jsonModel(where, factsSchema, false, signal).generateContent(FACTS_PROMPT + sourceText, { signal }),
+  )
+    .then((r) => parseJson<LetterFacts>(r.response.text()))
+    .catch((e): LetterFacts => {
+      console.warn('[easyread] facts step failed', e);
+      return { senderType: 'other', actions: [], contacts: [], dates: [], amounts: [], unsure: ['facts step failed'] };
+    })
+    .then((f) => {
       onFacts(f);
       return f;
     });
