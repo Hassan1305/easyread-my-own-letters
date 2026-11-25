@@ -1,4 +1,7 @@
+import '@fontsource/atkinson-hyperlegible/400.css';
+import '@fontsource/atkinson-hyperlegible/700.css';
 import './style.css';
+import { icon } from './icons';
 import {
   checkValues,
   dateKey,
@@ -32,7 +35,8 @@ const PICTURES: Record<Category, string> = {
   other: '📄',
 };
 
-const SAMPLE_ICONS: Record<string, string> = { 'council-tax': '🏛️', 'gp-appointment': '🩺', 'energy-debt': '💡' };
+const SAMPLE_PICTURES: Record<string, string> = { 'council-tax': 'council-tax', 'gp-appointment': 'blood-test', 'energy-debt': 'energy' };
+const libPic = (id: string) => `/pictures/v1/small/${id}.jpg`;
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const esc = (s: string) =>
@@ -41,12 +45,12 @@ const esc = (s: string) =>
 $('#app').innerHTML = `
 <header class="bar">
   <button class="brand" id="home" aria-label="EasyRead home">
-    <span class="logo" aria-hidden="true">📬</span>
+    <span class="logo">${icon('mail')}</span>
     <span>EasyRead</span>
   </button>
   <div class="bar-actions">
-    <button id="privacy" class="chip device" aria-haspopup="dialog">🔒 Private</button>
-    <button id="settings" class="icon-btn" aria-label="Settings" aria-haspopup="dialog">⚙️</button>
+    <button id="privacy" class="chip device" aria-haspopup="dialog">${icon('lock')}<span>Private</span></button>
+    <button id="settings" class="icon-btn" aria-label="Settings" aria-haspopup="dialog">${icon('sliders')}</button>
   </div>
 </header>
 
@@ -54,41 +58,67 @@ $('#app').innerHTML = `
   <!-- START -->
   <section id="start" class="view">
     ${firebaseConfigured ? '' : `<p class="banner">Developer note: Firebase is not set up. On-device works. Cloud will not.</p>`}
-    <h1 class="hero">Got a letter<br>that is hard to read?</h1>
-    <p class="lead">Take a photo. I will make it easy to read.<br>Your letter stays on this device.</p>
-
-    <button class="big-btn primary" data-pick="camera">
-      <span aria-hidden="true">📷</span> Take a photo of your letter
-    </button>
-    <input id="camera" type="file" accept="image/jpeg,image/png" capture="environment" hidden>
-
-    <button class="big-btn" data-pick="gallery">
-      <span aria-hidden="true">🖼️</span> Choose a photo
-    </button>
-    <input id="gallery" type="file" accept="image/jpeg,image/png" hidden>
-
-    <h2 class="sub">Or try a sample letter</h2>
-    <div class="samples">
-      ${SAMPLES.map(
-        (s) => `<button class="sample" data-id="${s.id}"><span aria-hidden="true">${SAMPLE_ICONS[s.id] ?? '📄'}</span>${esc(s.title)}</button>`,
-      ).join('')}
+    <div class="hero-card">
+      <img class="hero-pic" src="${libPic('letter')}" alt="">
+      <h1 class="hero">Got a letter that is hard to read?</h1>
+      <p class="lead">Take a photo of it.<br>I will make it easy to read.</p>
     </div>
 
-    <details class="paste">
-      <summary>Type or paste the letter instead</summary>
-      <label for="text" class="sr">Letter text</label>
-      <textarea id="text" rows="7" placeholder="Paste the letter text here"></textarea>
-      <p id="paste-msg" class="paste-msg" role="alert" hidden>Type or paste the letter first.</p>
-      <button id="go-text" class="big-btn primary">Make it easy to read</button>
-    </details>
+    <div class="pick">
+      <button class="tile primary" data-pick="camera">
+        <span class="tile-icon">${icon('camera')}</span>
+        <span>Take a photo</span>
+      </button>
+      <button class="tile" data-pick="gallery">
+        <span class="tile-icon">${icon('image')}</span>
+        <span>Choose a photo</span>
+      </button>
+    </div>
+    <input id="camera" type="file" accept="image/jpeg,image/png" capture="environment" hidden>
+    <input id="gallery" type="file" accept="image/jpeg,image/png" hidden>
 
-    <p class="tips">Tips for a good photo: put the letter flat, in good light, and get the whole page in.</p>
+    <button class="assure" id="assure" aria-haspopup="dialog">
+      <span class="assure-icon">${icon('lock')}</span>
+      <span class="row-txt">Your letter stays on this device</span>
+      ${icon('chevron', 'chev')}
+    </button>
+
+    <h2 class="sub">Try a sample letter</h2>
+    <div class="list">
+      ${SAMPLES.map(
+        (s) => `<button class="row sample" data-id="${s.id}">
+          <img class="row-pic" src="${libPic(SAMPLE_PICTURES[s.id] ?? 'letter')}" alt="">
+          <span class="row-txt">${esc(s.title)}</span>
+          ${icon('chevron', 'chev')}
+        </button>`,
+      ).join('')}
+      <details class="paste">
+        <summary class="row">
+          <span class="row-pic icon-pic">${icon('type')}</span>
+          <span class="row-txt">Type or paste the letter</span>
+          ${icon('down', 'chev')}
+        </summary>
+        <div class="paste-body">
+          <label for="text" class="sr">Letter text</label>
+          <textarea id="text" rows="7" placeholder="Paste the letter text here"></textarea>
+          <p id="paste-msg" class="paste-msg" role="alert" hidden>Type or paste the letter first.</p>
+          <button id="go-text" class="big-btn primary">Make it easy to read</button>
+        </div>
+      </details>
+    </div>
+
+    <h2 class="sub">For a good photo</h2>
+    <ul class="tips">
+      <li><span class="tip-icon">${icon('page')}</span>Put the letter flat</li>
+      <li><span class="tip-icon">${icon('sun')}</span>Use good light</li>
+      <li><span class="tip-icon">${icon('image')}</span>Get the whole page in</li>
+    </ul>
   </section>
 
   <!-- LETTER -->
   <section id="letter" class="view" hidden>
-    <button id="back" class="link-btn">← New letter</button>
-    <h1 class="sr">Your letter</h1>
+    <button id="back" class="pill-btn">${icon('back')}New letter</button>
+    <h1 class="page-title">Your letter</h1>
 
     <ol id="steps" class="steps" aria-label="Progress"></ol>
 
@@ -102,17 +132,17 @@ $('#app').innerHTML = `
       </div>
     </div>
 
-    <p id="not-to-you" class="not-to-you" hidden><span aria-hidden="true">✉️</span> This letter was written to your doctor or another worker, not to you. Some lines may not be things you need to do. Ask someone you trust to read it with you.</p>
+    <p id="not-to-you" class="not-to-you" hidden>${icon('alert')}<span>This letter was written to your doctor or another worker, not to you. Some lines may not be things you need to do. Ask someone you trust to read it with you.</span></p>
 
     <section id="action" class="action" hidden></section>
 
     <section id="easy" hidden>
-      <h2 class="section-title">Your letter in Easy Read</h2>
+      <h2 class="section-title">In Easy Read</h2>
       <ol id="lines" class="lines"></ol>
-      <button id="more" class="big-btn more-btn" aria-expanded="false" aria-controls="lines" hidden></button>
+      <button id="more" class="ghost-btn more-btn" aria-expanded="false" aria-controls="lines" hidden></button>
       <p id="writing" class="writing" hidden><span class="dots" aria-hidden="true"></span> Writing more</p>
       <p id="checking" class="writing" hidden><span class="dots" aria-hidden="true"></span> Checking the dates and money in your photo</p>
-      <button id="again" class="big-btn again-btn" hidden><span aria-hidden="true">📬</span> Read another letter</button>
+      <button id="again" class="big-btn again-btn" hidden>${icon('mail')} Read another letter</button>
     </section>
 
     <p id="announce" class="sr" role="status" aria-live="polite"></p>
@@ -125,24 +155,24 @@ $('#app').innerHTML = `
 </main>
 
 <nav id="tools" class="tools" hidden aria-label="Letter tools">
-  <button id="speak" aria-pressed="false"><span aria-hidden="true">🔊</span>Read aloud</button>
-  <button id="original-btn"><span aria-hidden="true">📄</span>Original</button>
-  <button id="share"><span aria-hidden="true">💬</span>Ask someone</button>
+  <button id="original-btn" class="tool">${icon('file')}<span>Original</span></button>
+  <button id="speak" class="tool speak" aria-pressed="false">${icon('speaker')}<span>Read aloud</span></button>
+  <button id="share" class="tool">${icon('chat')}<span>Ask someone</span></button>
 </nav>
 
 <footer class="foot">This helps you understand. It is not advice.</footer>
 
 <dialog id="original-dlg" class="sheet" aria-labelledby="orig-title">
-  <div class="sheet-head"><h2 id="orig-title">The original letter</h2><button class="icon-btn" data-close aria-label="Close">✕</button></div>
+  <div class="sheet-head"><h2 id="orig-title">The original letter</h2><button class="icon-btn" data-close aria-label="Close">${icon('close')}</button></div>
   <img id="orig-photo" alt="Your photo of the letter" hidden>
   <pre id="orig-text"></pre>
 </dialog>
 
 <dialog id="settings-dlg" class="sheet" aria-labelledby="set-title">
-  <div class="sheet-head"><h2 id="set-title">Settings</h2><button class="icon-btn" data-close aria-label="Close">✕</button></div>
+  <div class="sheet-head"><h2 id="set-title">Settings</h2><button class="icon-btn" data-close aria-label="Close">${icon('close')}</button></div>
   <fieldset><legend>Background</legend>
     <div class="seg">
-      <label><input type="radio" name="bg" value="white" checked><span class="swatch white"></span>White</label>
+      <label><input type="radio" name="bg" value="white" checked><span class="swatch white"></span>Light</label>
       <label><input type="radio" name="bg" value="yellow"><span class="swatch yellow"></span>Yellow</label>
     </div>
   </fieldset>
@@ -162,22 +192,22 @@ $('#app').innerHTML = `
 </dialog>
 
 <dialog id="privacy-dlg" class="sheet" aria-labelledby="priv-title">
-  <div class="sheet-head"><h2 id="priv-title">Your letter is private</h2><button class="icon-btn" data-close aria-label="Close">✕</button></div>
+  <div class="sheet-head"><h2 id="priv-title">Your letter is private</h2><button class="icon-btn" data-close aria-label="Close">${icon('close')}</button></div>
   <div class="priv">
     <div class="priv-box stay">
-      <h3><span aria-hidden="true">📱</span> Stays on this device</h3>
+      <h3>${icon('phoneDevice')} Stays on this device</h3>
       <ul>
-        <li><span aria-hidden="true">📷</span>Your photo</li>
-        <li><span aria-hidden="true">✉️</span>Your letter</li>
-        <li><span aria-hidden="true">📝</span>The Easy Read</li>
-        <li><span aria-hidden="true">🔊</span>Reading aloud</li>
+        <li>${icon('camera')}Your photo</li>
+        <li>${icon('mail')}Your letter</li>
+        <li>${icon('page')}The Easy Read</li>
+        <li>${icon('speaker')}Reading aloud</li>
       </ul>
     </div>
     <div class="priv-box go">
-      <h3><span aria-hidden="true">☁️</span> Goes to Google</h3>
+      <h3>${icon('cloud')} Goes to Google</h3>
       <ul>
-        <li><span aria-hidden="true">🚫</span>Nothing from your letter</li>
-        <li><span aria-hidden="true">✋</span>Only if you say yes</li>
+        <li>${icon('close')}Nothing from your letter</li>
+        <li>${icon('hand')}Only if you say yes</li>
       </ul>
     </div>
   </div>
@@ -224,8 +254,8 @@ function setSteps(ids: StepId[], current: StepId | null, done: StepId[]) {
   $('#steps').innerHTML = ids
     .map((id) => {
       const state = done.includes(id) ? 'done' : id === current ? 'now' : 'todo';
-      const icon = state === 'done' ? '✓' : state === 'now' ? '' : '';
-      return `<li class="${state}"><span class="dot" aria-hidden="true">${icon}</span>${STEP_LABELS[id]}${
+      const mark = state === 'done' ? icon('check') : '';
+      return `<li class="${state}"><span class="dot" aria-hidden="true">${mark}</span>${STEP_LABELS[id]}${
         state === 'now' ? '<span class="progress"></span><span class="sr"> (working)</span>' : ''
       }</li>`;
     })
@@ -236,7 +266,12 @@ function setSteps(ids: StepId[], current: StepId | null, done: StepId[]) {
 function setChip(where: Where | 'error' | 'idle') {
   const chip = $('#privacy');
   chip.className = `chip ${where === 'idle' ? 'device' : where}`;
-  chip.textContent = where === 'cloud' ? '☁️ Cloud: you said yes' : where === 'error' ? '⚠️ Not working' : '🔒 Private';
+  chip.innerHTML =
+    where === 'cloud'
+      ? `${icon('cloud')}<span>Cloud: you said yes</span>`
+      : where === 'error'
+        ? `${icon('alert')}<span>Not working</span>`
+        : `${icon('lock')}<span>Private</span>`;
 }
 
 const isDisputed = (value: string) => {
@@ -248,7 +283,7 @@ function needsCheck(shown: string): boolean {
   return checkValues(sourceText, shown).some((c: ValueCheck) => !c.ok || isDisputed(c.value));
 }
 
-const CHECK_BADGE = `<span class="badge"><span aria-hidden="true">⚠️</span> Check this with someone</span>`;
+const CHECK_BADGE = `<span class="badge">${icon('alert')} Check this with someone</span>`;
 
 function restore(s: string): string {
   const out = restoreValues(sourceText, s ?? '');
@@ -307,17 +342,17 @@ function renderFacts(f: LetterFacts) {
   const actions = f.actions ?? [];
   const moneyLetter = ['bank', 'energy', 'council', 'benefits', 'water'].includes(f.senderType);
   $('#action').innerHTML = `
-    <h2><span aria-hidden="true">✅</span> What to do</h2>
+    <div class="action-head"><span class="action-icon">${icon('check')}</span><h2>What to do</h2></div>
     ${
       actions.length
         ? `<ul class="todo">${actions
             .map(
               (a) => `<li>
                 <p class="what">${esc(capitalise(a.what))}</p>
-                ${a.by ? `<p class="when"><span aria-hidden="true">📅</span> <span>By <strong>${esc(a.by)}</strong></span></p>` : ''}
-                ${a.amount ? `<p class="when"><span aria-hidden="true">💷</span> <strong>${esc(a.amount)}</strong></p>` : ''}
+                ${a.amount ? `<p class="amount">${esc(a.amount)}</p>` : ''}
+                ${a.by ? `<p class="due">${icon('calendar')}<span>By <strong>${esc(a.by)}</strong></span></p>` : ''}
                 ${needsCheck(`${a.by} ${a.amount}`) ? CHECK_BADGE : ''}
-                ${a.by && !needsCheck(a.by) ? `<button class="small-btn remind" data-date="${esc(a.by)}" data-what="${esc(a.what)}"><span aria-hidden="true">⏰</span> Remind me</button>` : ''}
+                ${a.by && !needsCheck(a.by) ? `<button class="small-btn remind" data-date="${esc(a.by)}" data-what="${esc(a.what)}">${icon('bell')} Remind me</button>` : ''}
               </li>`,
             )
             .join('')}</ul>`
@@ -329,13 +364,13 @@ function renderFacts(f: LetterFacts) {
             .map((c) => {
               const tel = c.replace(/[^\d+]/g, '');
               return /^\+?\d{9,}$/.test(tel)
-                ? `<a class="small-btn" href="tel:${tel}"><span aria-hidden="true">📞</span> ${esc(c)}</a>`
+                ? `<a class="small-btn" href="tel:${tel}">${icon('phone')} ${esc(c)}</a>`
                 : `<p>${esc(c)}</p>`;
             })
             .join('')}</div>`
         : ''
     }
-    ${moneyLetter ? `<p class="note"><span aria-hidden="true">🛡️</span> If a letter asks for money or passwords, check with someone you trust.</p>` : ''}`;
+    ${moneyLetter ? `<p class="note">${icon('shield')}<span>If a letter asks for money or passwords, check with someone you trust.</span></p>` : ''}`;
   $('#action').hidden = false;
 }
 
@@ -361,7 +396,7 @@ function renderDev(r: RunResult) {
   if (missed.length) {
     const p = document.createElement('p');
     p.className = 'missed';
-    p.innerHTML = `<span aria-hidden="true">🔎</span> The letter also says ${missed
+    p.innerHTML = `${icon('search')}<span>The letter also says ${missed
       .map((m) => `<strong>${esc(m)}</strong>`)
       .join(', ')}. Tap <b>Original</b> to see where.`;
     $('#easy').append(p);
@@ -414,8 +449,8 @@ function updateMore() {
   btn.hidden = extra.length === 0;
   btn.setAttribute('aria-expanded', String(expanded));
   btn.innerHTML = expanded
-    ? '<span aria-hidden="true">▲</span> Show fewer lines'
-    : `<span aria-hidden="true">▼</span> Show ${extra.length} more ${extra.length === 1 ? 'line' : 'lines'}`;
+    ? `${icon('up')} Show fewer lines`
+    : `${icon('down')} Show ${extra.length} more ${extra.length === 1 ? 'line' : 'lines'}`;
 }
 
 function isExtra(text: string, i: number): boolean {
@@ -466,10 +501,10 @@ async function run(input: { photo?: File; text?: string }, where: Where = 'devic
     if (photo && !(await isReadablePhoto(photo))) {
       setSteps([], null, []);
       showProblem(
-        `<h2><span aria-hidden="true">🖼️</span> This file does not work</h2>
+        `<h2>${icon('image')} This file does not work</h2>
          <p>Please use a photo of the letter.</p>
          <p>If it is an iPhone photo, take a screenshot of it and use that.</p>`,
-        `<button class="big-btn primary" data-pick="camera"><span aria-hidden="true">📷</span> Take a photo</button>`,
+        `<button class="big-btn primary" data-pick="camera">${icon('camera')} Take a photo</button>`,
       );
       return;
     }
@@ -492,10 +527,10 @@ async function run(input: { photo?: File; text?: string }, where: Where = 'devic
       if (sharp < MIN_SHARPNESS) {
         setSteps([], null, []);
         showProblem(
-          `<h2><span aria-hidden="true">📷</span> This photo is not clear</h2>
+          `<h2>${icon('camera')} This photo is not clear</h2>
            <p>I cannot read it well enough to be safe.</p>
            <p>Put the letter flat, in good light, and take it again.</p>`,
-          `<button class="big-btn primary" data-pick="camera"><span aria-hidden="true">📷</span> Take it again</button>`,
+          `<button class="big-btn primary" data-pick="camera">${icon('camera')} Take it again</button>`,
         );
         return;
       }
@@ -571,15 +606,15 @@ async function run(input: { photo?: File; text?: string }, where: Where = 'devic
     const canCloud = where === 'device' && firebaseConfigured;
     showProblem(
       where === 'device'
-        ? `<h2><span aria-hidden="true">😕</span> I could not read it on this device</h2>
+        ? `<h2>${icon('alert')} I could not read it on this device</h2>
            <p>This device may not have the private reader.</p>
            ${canCloud ? '<p>I can use Google cloud instead. That sends your letter to Google.</p>' : ''}
            <details class="small"><summary>Details</summary>${esc(msg)}</details>`
-        : `<h2><span aria-hidden="true">😕</span> I could not reach Google cloud</h2>
+        : `<h2>${icon('alert')} I could not reach Google cloud</h2>
            <p>Check the internet is on, then try again.</p>
            <details class="small"><summary>Details</summary>${esc(msg)}</details>`,
       `<button class="big-btn primary" id="retry">Try again</button>
-       ${canCloud ? `<button class="big-btn" id="use-cloud"><span aria-hidden="true">☁️</span> Use Google cloud this time</button>` : ''}`,
+       ${canCloud ? `<button class="big-btn" id="use-cloud">${icon('cloud')} Use Google cloud this time</button>` : ''}`,
     );
     $('#retry').onclick = () => run(input, where);
     const cloudBtn = document.querySelector<HTMLButtonElement>('#use-cloud');
@@ -682,7 +717,7 @@ $('#original-btn').addEventListener('click', () => openOriginal());
 // Read aloud with the browser's own voice, so letter text stays on the device.
 function setSpeakButton(on: boolean) {
   $('#speak').setAttribute('aria-pressed', String(on));
-  $('#speak').innerHTML = on ? '<span aria-hidden="true">⏹️</span>Stop' : '<span aria-hidden="true">🔊</span>Read aloud';
+  $('#speak').innerHTML = on ? `${icon('stop')}<span>Stop</span>` : `${icon('speaker')}<span>Read aloud</span>`;
 }
 function stopSpeaking() {
   speechSynthesis.cancel();
@@ -723,8 +758,8 @@ $('#share').addEventListener('click', async () => {
   if (navigator.share) await navigator.share({ text: body }).catch(() => {});
   else {
     await navigator.clipboard.writeText(body);
-    $('#share').innerHTML = '<span aria-hidden="true">✅</span>Copied';
-    setTimeout(() => ($('#share').innerHTML = '<span aria-hidden="true">💬</span>Ask someone'), 2000);
+    $('#share').innerHTML = `${icon('check')}<span>Copied</span>`;
+    setTimeout(() => ($('#share').innerHTML = `${icon('chat')}<span>Ask someone</span>`), 2000);
   }
 });
 
@@ -762,7 +797,7 @@ $('#action').addEventListener('click', (e) => {
 
 // Dialogs.
 $('#settings').addEventListener('click', () => $<HTMLDialogElement>('#settings-dlg').showModal());
-$('#privacy').addEventListener('click', () => $<HTMLDialogElement>('#privacy-dlg').showModal());
+for (const id of ['#privacy', '#assure']) $(id).addEventListener('click', () => $<HTMLDialogElement>('#privacy-dlg').showModal());
 document.querySelectorAll<HTMLDialogElement>('dialog').forEach((d) => {
   d.addEventListener('click', (e) => {
     if (e.target === d || (e.target as HTMLElement).closest('[data-close]')) d.close();
