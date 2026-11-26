@@ -5,6 +5,8 @@ short lines, one idea per line, a picture per line, a "What to do and by when" c
 
 Built for the Google #BuildHybridAI hackathon. All AI goes through **Firebase AI Logic** hybrid inference.
 
+**Try it:** <https://easyread-letters.web.app>. Use desktop Chrome with Gemini Nano for the private on-device path. In any other browser, the app offers the Google cloud after you say yes. Pick a sample letter, or take a photo of a letter.
+
 ## Privacy by design
 
 | Data | Where it runs | Inference mode |
