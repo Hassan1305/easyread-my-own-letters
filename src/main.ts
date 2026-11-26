@@ -486,9 +486,15 @@ function reset() {
   stopSpeaking();
 }
 
+/** The cloud answered but refused (bad key, App Check, billing): not the reader's internet. */
+function cloudSetupProblem(msg: string): boolean {
+  return navigator.onLine && /API_KEY_INVALID|API key not valid|PERMISSION_DENIED|app-?check|billing|\[40[13] /i.test(msg);
+}
+
 async function run(input: { photo?: File; text?: string }, where: Where = 'device') {
   if (running) return;
   running = true;
+  let alive = true;
   reset();
   photo = input.photo ?? null;
   show('letter');
@@ -554,7 +560,7 @@ async function run(input: { photo?: File; text?: string }, where: Where = 'devic
       sourceText,
       where,
       (l) => addLine(l),
-      (f) => renderFacts(f),
+      (f) => alive && renderFacts(f),
       () => {
         $('#lines').innerHTML = '';
         lines = [];
@@ -597,6 +603,9 @@ async function run(input: { photo?: File; text?: string }, where: Where = 'devic
     $('#again').hidden = false;
   } catch (err) {
     console.error(err);
+    // Work still running in the background (the action card) must not appear under the error.
+    alive = false;
+    $('#action').hidden = true;
     $('#writing').hidden = true;
     $('#checking').hidden = true;
     $('#waiting').hidden = true;
@@ -610,11 +619,16 @@ async function run(input: { photo?: File; text?: string }, where: Where = 'devic
            <p>This device may not have the private reader.</p>
            ${canCloud ? '<p>I can use Google cloud instead. That sends your letter to Google.</p>' : ''}
            <details class="small"><summary>Details</summary>${esc(msg)}</details>`
-        : `<h2>${icon('alert')} I could not reach Google cloud</h2>
+        : cloudSetupProblem(msg)
+          ? `<h2>${icon('alert')} Google cloud is not working right now</h2>
+           <p>This is a problem on our side, not yours.</p>
+           <p>Please try again later, or ask someone to read the letter with you.</p>
+           <details class="small"><summary>Details</summary>${esc(msg)}</details>`
+          : `<h2>${icon('alert')} I could not reach Google cloud</h2>
            <p>Check the internet is on, then try again.</p>
            <details class="small"><summary>Details</summary>${esc(msg)}</details>`,
       `<button class="big-btn primary" id="retry">Try again</button>
-       ${canCloud ? `<button class="big-btn" id="use-cloud">${icon('cloud')} Use Google cloud this time</button>` : ''}`,
+       ${canCloud ? `<button class="big-btn" id="use-cloud">${icon('cloud')} Use Google cloud</button>` : ''}`,
     );
     $('#retry').onclick = () => run(input, where);
     const cloudBtn = document.querySelector<HTMLButtonElement>('#use-cloud');
