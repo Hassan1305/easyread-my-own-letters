@@ -268,7 +268,7 @@ function setChip(where: Where | 'error' | 'idle') {
   chip.className = `chip ${where === 'idle' ? 'device' : where}`;
   chip.innerHTML =
     where === 'cloud'
-      ? `${icon('cloud')}<span>Cloud: you said yes</span>`
+      ? `${icon('cloud')}<span>Cloud</span>`
       : where === 'error'
         ? `${icon('alert')}<span>Not working</span>`
         : `${icon('lock')}<span>Private</span>`;
