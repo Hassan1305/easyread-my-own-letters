@@ -86,6 +86,12 @@ async function fileToPart(file: File): Promise<Part> {
 
 /** Downloads the on-device model if needed. Must be called from a click. */
 export async function prepareDevice(onProgress: (p: number) => void): Promise<void> {
+  // Without Chrome's Prompt API the SDK can quietly use the cloud even in ONLY_ON_DEVICE mode.
+  // Stop here so the letter never leaves the device unless the person says yes.
+  const lm = (globalThis as { LanguageModel?: { availability?: () => Promise<string> } }).LanguageModel;
+  if (!lm) throw new Error('This browser does not have the on-device model (Chrome Prompt API).');
+  const state = await lm.availability?.().catch(() => 'unavailable');
+  if (state === 'unavailable') throw new Error('The on-device model is not available on this device.');
   await letterModel('device', {}, {}, true).initializeDeviceModel(onProgress);
 }
 
