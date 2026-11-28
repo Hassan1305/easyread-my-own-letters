@@ -31,3 +31,6 @@ test-photos/
 
 # Full-size generated pictures (the app ships the small copies in public/pictures/v1/small)
 assets-src/
+
+# Firebase deploy cache
+.firebase/
