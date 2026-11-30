@@ -15,7 +15,7 @@ describe('findDates', () => {
   });
 });
 
-describe('real bill formats (Haringey sample)', () => {
+describe('real bill formats (council tax sample)', () => {
   const bill = 'Date of issue: 05-FEB-2025\nAmount you must pay 1051.14\nCharge £\n25% Reduction';
   it('finds DD-MON-YYYY dates', () => {
     expect(findDates(bill)).toEqual(['05-FEB-2025']);

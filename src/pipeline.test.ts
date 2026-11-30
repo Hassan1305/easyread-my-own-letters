@@ -52,7 +52,7 @@ describe('bestSource', () => {
   });
 });
 
-describe('withDeadlineAction (QA: Haringey card missed the first payment)', () => {
+describe('withDeadlineAction (QA: council tax card missed the first payment)', () => {
   const lines = ['Your Council Tax bill is here.', 'The first payment is due 25/04/2025.', 'You owe £1051.14.'];
   it('adds the payment line when no action has a date', () => {
     const out = withDeadlineAction([{ what: 'tell us of changes', by: '', amount: '' }], lines);

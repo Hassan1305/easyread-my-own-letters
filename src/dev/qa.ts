@@ -31,12 +31,12 @@ const CASES: Case[] = [
   { id: 'fake phone: council tax', kind: 'photo', fake: { sample: 'council-tax', style: 'phone' }, truth: ['£1,250.00', '£125.00', '14 December 2026', '£70'], mustDo: ['14 december 2026'] },
   { id: 'fake phone: energy', kind: 'photo', fake: { sample: 'energy-debt', style: 'phone' }, truth: ['£312.47', '5 January 2027'], mustDo: ['5 january 2027'] },
   { id: 'fake blurry: GP', kind: 'photo', fake: { sample: 'gp-appointment', style: 'blurry' }, truth: [], expectReject: true },
-  { id: 'real: Haringey council tax', kind: 'photo', url: '/test-photos/pages/haringey-council-tax-bill.png', truth: ['1051.14', '106.14', '105.00', '232.00', '25/04/2025', '25/05/2025', '25/01/2026', '05-FEB-2025', '2698.59', '674.65', '972.80', '2099.24', '599.35', '01-APR-2025', '31-MAR-2026', '04/02/2025'], mustDo: ['25/04/2025'] },
-  { id: 'real: DWP DLA ending', kind: 'photo', url: '/test-photos/pages/dwp-dla-ending-p1.png', truth: ['14 November 2023', '0800 917 2222', '0800 917 7777', '0800 121 4433', '0800 121 4493'] },
-  { id: 'real: DWP PIP award', kind: 'photo', url: '/test-photos/pages/dwp-pip-award-p1.png', truth: ['£57.45', '£58.30', '01 January 2018', '01 January 2020', '01 April 2018', '04 July 2018'] },
-  { id: 'real: NHS dietetics', kind: 'photo', url: '/test-photos/pages/nhs-dietetics-letter.png', truth: ['01/05/2017', '05/04/17', '1 May 2017', '01/01/1960', '(01234) 567890', '(01234) 569870', '077 7777 777', '(01234) 956412'] },
-  { id: 'real: NHS rheumatology', kind: 'photo', url: '/test-photos/pages/nhs-rheumatology-letter.png', truth: [] },
-  { id: 'real: NHS orthoptic', kind: 'photo', url: '/test-photos/pages/nhs-orthoptic-letter.png', truth: [] },
+  { id: 'real sample: council tax bill', kind: 'photo', url: '/test-photos/pages/council-tax-bill.png', truth: ['1051.14', '106.14', '105.00', '232.00', '25/04/2025', '25/05/2025', '25/01/2026', '05-FEB-2025', '2698.59', '674.65', '972.80', '2099.24', '599.35', '01-APR-2025', '31-MAR-2026', '04/02/2025'], mustDo: ['25/04/2025'] },
+  { id: 'real sample: benefit ending', kind: 'photo', url: '/test-photos/pages/benefit-ending.png', truth: ['14 November 2023', '0800 917 2222', '0800 917 7777', '0800 121 4433', '0800 121 4493'] },
+  { id: 'real sample: benefit award', kind: 'photo', url: '/test-photos/pages/benefit-award.png', truth: ['£57.45', '£58.30', '01 January 2018', '01 January 2020', '01 April 2018', '04 July 2018'] },
+  { id: 'real sample: hospital letter 1', kind: 'photo', url: '/test-photos/pages/hospital-letter-1.png', truth: ['01/05/2017', '05/04/17', '1 May 2017', '01/01/1960', '(01234) 567890', '(01234) 569870', '077 7777 777', '(01234) 956412'] },
+  { id: 'real sample: hospital letter 2', kind: 'photo', url: '/test-photos/pages/hospital-letter-2.png', truth: [] },
+  { id: 'real sample: hospital letter 3', kind: 'photo', url: '/test-photos/pages/hospital-letter-3.png', truth: [] },
 ];
 
 interface Result {

@@ -3,7 +3,7 @@
 **Date:** 21 Nov 2026 · **Build:** web, Chrome 157 desktop, Gemini Nano on device · **Tester:** automated runner + manual
 
 How to re-run: `npm run dev`, open `http://localhost:5173/dev/qa.html` in Chrome with Gemini Nano, click **Run all**.
-Real sample photos live in `test-photos/` (local only, not in git). Unit tests: `npm test`.
+Real sample photos live in `test-photos/` (local only, not in git). They are publicly published example letters (a council tax bill, two benefits letters, three hospital letters), used only for testing and not shown in the demo video. Unit tests: `npm test`.
 
 ## 1. Accuracy on device (dev/qa.html)
 
@@ -19,14 +19,14 @@ deadline is on the action card, no false reassurance, no invented date for a pla
 | Synthetic phone photo: council tax | ✅ | 13.5s | +1.7s | 35s | 4/4 values read exactly |
 | Synthetic phone photo: energy | ✅ | 7s | +1.2s | 20s | 2/2 values read exactly |
 | Synthetic blurry photo | ✅ | – | – | – | Rejected before any AI runs (sharpness 109 < 250) |
-| Real: Haringey council tax bill | ✅ (after fixes) | 26–35s | +2–3s | 63–76s | 106.14 / 105.00 misread, flagged by the second read |
-| Real: DWP "DLA is ending" | ✅ (after fixes) | 21s | +2s | 45s | Placeholder "DD Month YYYY" never turned into a date |
-| Real: DWP PIP award | ✅ | 21s | +2s | 46s | All 6 values read exactly |
-| Real: NHS dietetics (to a GP) | ✅ (after fixes) | 28s | +2s | 66s | Shows "written to your doctor" note |
-| Real: NHS rheumatology (to a GP) | ✅ | 20s | +2s | 43s | |
-| Real: NHS orthoptic (to a GP) | ✅ | 19s | +2s | 45s | |
+| Real sample: council tax bill | ✅ (after fixes) | 26–35s | +2–3s | 63–76s | 106.14 / 105.00 misread, flagged by the second read |
+| Real sample: benefit ending letter | ✅ (after fixes) | 21s | +2s | 45s | Placeholder "DD Month YYYY" never turned into a date |
+| Real sample: benefit award letter | ✅ | 21s | +2s | 46s | All 6 values read exactly |
+| Real sample: hospital letter 1 (to a GP) | ✅ (after fixes) | 28s | +2s | 66s | Shows "written to your doctor" note |
+| Real sample: hospital letter 2 (to a GP) | ✅ | 20s | +2s | 43s | |
+| Real sample: hospital letter 3 (to a GP) | ✅ | 19s | +2s | 45s | |
 
-**Final run on the finished code:** all 6 text and synthetic cases pass; the 3 hardest real letters (Haringey, DWP DLA, NHS dietetics) pass. The "written to your doctor" note was checked live in the app.
+**Final run on the finished code:** all 6 text and synthetic cases pass; the 3 hardest real sample letters (council tax bill, benefit ending, hospital letter 1) pass. The "written to your doctor" note was checked live in the app.
 
 ## 2. Bugs found and fixed
 
@@ -37,7 +37,7 @@ deadline is on the action card, no false reassurance, no invented date for a pla
 | 3 | 🔴 Reliability | A stuck on-device call **blocked every later call** (watchdog gave up but the Nano session kept running); 2 letters in a row timed out | Every model call now carries an abort signal; on a stall the Nano session is destroyed |
 | 4 | 🔴 Reliability | Photo reading had a fixed 90s limit, so a slow but working read was cut off | Photo reading now streams and only stops after 60s with no new words; the step shows a live word count |
 | 5 | 🔴 Accessibility | **Take a photo / Choose a photo** could not be reached by keyboard or switch access | They are real buttons now |
-| 6 | 🟠 Correctness | Action card missed the main payment on the Haringey bill | If no action has a date, the checked Easy Read line with the payment date is added to the card |
+| 6 | 🟠 Correctness | Action card missed the main payment on the council tax bill | If no action has a date, the checked Easy Read line with the payment date is added to the card |
 | 7 | 🟠 Correctness | Dropped "if" conditions ("Payments are due on the 1st" without "if you don't pay by Direct Debit") | Prompt rule: keep "if" conditions with their rule. Seen fixed on re-test |
 | 8 | 🟠 Resilience | If the action-card step failed, the whole letter failed | Action-card step failing no longer stops the Easy Read |
 | 9 | 🟠 UX | HEIC (iPhone), PDF or broken files showed "could not read on this device" and offered the cloud | Checked first: "This file does not work… take a screenshot" |
@@ -64,11 +64,11 @@ deadline is on the action card, no false reassurance, no invented date for a pla
 - **Read aloud** has `aria-pressed` and reads only the lines on screen. **Show more** has `aria-expanded`.
 - **Pictures**: every line uses a drawn picture (category picture, then the letter picture); emoji no longer mix in.
 - **End of letter**: "Read another letter" button.
-- **Broken output**: lines with raw model tokens (`<0x00>`) are dropped (seen on the Haringey bill).
+- **Broken output**: lines with raw model tokens (`<0x00>`) are dropped (seen on the council tax bill).
 
 ## 4. Known issues (not fixed)
 
-- **Length**: real letters give 15–25 lines; Nano ignores the limit. Now handled in the UI: about 8 lines show, plus every line with a date, money, phone number or warning; details nobody acts on (address, account number) and the rest sit behind **Show more**. Haringey bill: 14 lines, 8 shown.
+- **Length**: real letters give 15–25 lines; Nano ignores the limit. Now handled in the UI: about 8 lines show, plus every line with a date, money, phone number or warning; details nobody acts on (address, account number) and the rest sit behind **Show more**. Council tax bill: 14 lines, 8 shown.
 - **Speed**: real photos take 45–75s in total (photo reading 20–35s, sometimes more). The first Easy Read line appears ~2s after reading. The wait now shows the photo and says it can take about a minute.
 - **Meaning slips and made-up lines** a code check cannot catch: "You did not refer [the patient]"; on a short GP letter Nano added "If his blood pressure changes, contact me", which the letter does not say. The original is always one tap away, and letters to a doctor now carry a warning note.
 - **Photo misreads** are only caught when the two reads disagree. Both reads can make the same mistake.

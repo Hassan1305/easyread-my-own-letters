@@ -28,7 +28,7 @@ describe('matchPicture (lines seen from Nano)', () => {
     ['Citizens Advice can help you.', 'help-advice'],
     ['Bring a list of all your medicines.', 'medicine'],
     ['The time is 8:40am.', 'time'],
-    ['Haringey Council sent you a bill.', 'bill'],
+    ['Exampleton Council sent you a bill.', 'bill'],
     ['If you cannot come, call the surgery.', 'missed'],
     ['Call the surgery if you miss it.', 'missed'],
     ['Missing the test can delay your treatment.', 'missed'],
